@@ -1,19 +1,21 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AppShell, useThemeSync } from './layout/AppShell';
-import HomePage from './pages/Home';
-import SearchPage from './pages/Search';
-import LibraryPage from './pages/Library';
-import StatsPage from './pages/Stats';
-import SimilarPage from './pages/Similar';
-import ImportPage from './pages/Import';
-import SettingsPage from './pages/Settings';
-import NowPlayingPage from './pages/NowPlaying';
-import WelcomePage from './pages/Welcome';
+const HomePage = lazy(() => import('./pages/Home'));
+const SearchPage = lazy(() => import('./pages/Search'));
+const LibraryPage = lazy(() => import('./pages/Library'));
+const StatsPage = lazy(() => import('./pages/Stats'));
+const SimilarPage = lazy(() => import('./pages/Similar'));
+const ImportPage = lazy(() => import('./pages/Import'));
+const SettingsPage = lazy(() => import('./pages/Settings'));
+const NowPlayingPage = lazy(() => import('./pages/NowPlaying'));
+const WelcomePage = lazy(() => import('./pages/Welcome'));
 
 export default function App() {
   useThemeSync();
   return (
     <BrowserRouter>
+      <Suspense fallback={<div className="page muted">Loading…</div>}>
       <Routes>
         <Route path="/welcome" element={<WelcomePage />} />
         <Route path="/now-playing" element={<NowPlayingPage />} />
@@ -27,6 +29,7 @@ export default function App() {
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

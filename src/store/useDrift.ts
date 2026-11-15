@@ -56,6 +56,8 @@ export interface DriftState {
   history: string[];
   /** Which playlist (if any) the current song is playing from. */
   playingFromPlaylistId: string | null;
+  /** Why the current song is playing (from its queue item), shown in "Why this song". */
+  currentReason: string | null;
   // ui
   navCollapsed: boolean;
   panelOpen: boolean;
@@ -68,14 +70,14 @@ export interface DriftState {
   loadSample: () => void;
   clearImportedHistory: () => void;
   clearEverything: () => void;
-  createPlaylist: (name: string, trackIds?: string[]) => string;
+  createPlaylist: (name: string, trackIds?: string[], opts?: { origin?: Playlist['origin']; description?: string }) => string;
   updatePlaylist: (id: string, patch: Partial<Pick<Playlist, 'name' | 'description' | 'trackIds' | 'hue'>>) => void;
   deletePlaylist: (id: string) => void;
   addToPlaylist: (playlistId: string, trackId: string) => void;
   removeFromPlaylist: (playlistId: string, trackId: string) => void;
   togglePin: (playlistId: string) => void;
   // player actions
-  playTrack: (trackId: string, opts?: { playlistId?: string; queue?: QueueItem[] }) => void;
+  playTrack: (trackId: string, opts?: { playlistId?: string; queue?: QueueItem[]; reason?: string }) => void;
   playPlaylist: (playlistId: string, opts?: { shuffle?: boolean }) => void;
   togglePlay: () => void;
   next: () => void;
@@ -121,6 +123,7 @@ export const useDrift = create<DriftState>()(
       queue: [],
       history: [],
       playingFromPlaylistId: null,
+      currentReason: null,
       navCollapsed: false,
       panelOpen: true,
       settings: defaultSettings,
@@ -155,9 +158,9 @@ export const useDrift = create<DriftState>()(
         playlists: [{ id: 'liked', name: 'Liked Songs', trackIds: [], pinned: true, createdAt: nowIso(), updatedAt: nowIso(), origin: 'drift', hue: 220 }],
       }),
 
-      createPlaylist: (name, trackIds = []) => {
+      createPlaylist: (name, trackIds = [], opts) => {
         const id = `pl-${uid()}`;
-        set((s) => ({ playlists: [...s.playlists, { id, name, trackIds, createdAt: nowIso(), updatedAt: nowIso(), origin: 'drift', hue: Math.floor(Math.random() * 360) }] }));
+        set((s) => ({ playlists: [...s.playlists, { id, name, trackIds, description: opts?.description, createdAt: nowIso(), updatedAt: nowIso(), origin: opts?.origin ?? 'drift', hue: Math.floor(Math.random() * 360) }] }));
         return id;
       },
       updatePlaylist: (id, patch) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: nowIso() } : p)) })),
@@ -187,6 +190,7 @@ export const useDrift = create<DriftState>()(
           isPlaying: true,
           positionMs: 0,
           playingFromPlaylistId: opts?.playlistId ?? null,
+          currentReason: opts?.reason ?? null,
           history: prevId ? [...st.history, prevId].slice(-200) : st.history,
           queue: opts?.queue ?? st.queue.filter((q) => q.trackId !== trackId),
         });
@@ -215,7 +219,7 @@ export const useDrift = create<DriftState>()(
           set({ isPlaying: false, positionMs: 0 });
           return;
         }
-        get().playTrack(head.trackId, { playlistId: st.playingFromPlaylistId ?? undefined, queue: rest });
+        get().playTrack(head.trackId, { playlistId: st.playingFromPlaylistId ?? undefined, queue: rest, reason: head.reason });
       },
 
       prev: () => {
@@ -278,7 +282,7 @@ export const useDrift = create<DriftState>()(
           master_metadata_track_name: t.title, master_metadata_album_artist_name: t.artist,
           master_metadata_album_album_name: t.album, spotify_track_uri: t.spotifyUri ?? null,
           reason_end: skipped ? 'fwdbtn' : 'trackdone', skipped, shuffle: st.shuffle,
-          source: t.sources[0], trackId,
+          source: t.sources[0], trackId, drift: true,
         };
         set({ plays: [...st.plays, play] });
       },
@@ -294,7 +298,7 @@ export const useDrift = create<DriftState>()(
         tracks: s.tracks, playlists: s.playlists, plays: s.plays, usingSample: s.usingSample,
         volume: s.volume, shuffle: s.shuffle, repeat: s.repeat, navCollapsed: s.navCollapsed,
         panelOpen: s.panelOpen, settings: s.settings, history: s.history,
-        currentId: s.currentId, queue: s.queue, playingFromPlaylistId: s.playingFromPlaylistId,
+        currentId: s.currentId, queue: s.queue, playingFromPlaylistId: s.playingFromPlaylistId, currentReason: s.currentReason,
       }),
     },
   ),

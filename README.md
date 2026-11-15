@@ -1,32 +1,44 @@
-# React + TypeScript + Vite
+# Drift
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A music player with **Smart Flow** (Up next keeps following the song you're playing) and **listening stats**, built from the Drift wireframes.
 
-Currently, two official plugins are available:
+## Run it
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # production build in dist/
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+First visit shows the welcome flow. Choose **Start fresh** (nothing required), **Import Spotify stats**, or **Explore with sample data** to see every page filled in.
+
+## What works today
+
+| Area | Status |
+|---|---|
+| Home, Search, Library, Stats, Similar Songs, Import & Connect, Settings, full-screen player, Welcome | Built and wired together |
+| Smart Flow | Working: ranks songs by tempo/energy/mood, genre, artist, your habits, and songs you add to playlists (`src/lib/smartflow.ts`) |
+| Spotify history import | Working: reads the Spotify data export (.zip or .json, extended or account-data format) on your device; nothing is uploaded |
+| Stats | Working: totals, top artists/tracks/albums with trends, genre mix, day × hour heatmap, habits |
+| Local music | Working: folder picker (Chrome/Edge) or file picker (Firefox/Safari), reads tags, plays the files, estimates tempo and energy |
+| Playlists | Create, edit, reorder, pin, delete; adding a song steers Smart Flow and puts it in Up next |
+| Themes | 7 accent colours + light mode |
+| Spotify / YouTube playback | **Preview mode**: the player timer runs so everything else behaves normally; real playback needs a Spotify developer app / YouTube setup |
+| Spotify, Last.fm, ListenBrainz login | Not built yet (needs developer keys) |
+| Lyrics | Placeholder until a licensed lyrics provider is chosen |
+
+## Project layout
+
+```
+src/
+  layout/AppShell.tsx   sidebar, Now Playing panel, player bar
+  pages/                one file per screen
+  store/useDrift.ts     app state (saved in IndexedDB)
+  player/engine.ts      playback (local files + preview mode)
+  lib/smartflow.ts      Smart Flow ranking
+  lib/stats.ts          stats calculations
+  lib/spotifyImport.ts  Spotify export parser
+  lib/localImport.ts    local music import
+  lib/analyse.ts        tempo / energy estimation
+  data/sample.ts        clearly-labelled sample data
+```

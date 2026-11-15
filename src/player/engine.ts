@@ -3,7 +3,7 @@
 // "preview mode": the timer advances so queue, stats and Smart Flow behave exactly as they will later.
 import { useDrift } from '../store/useDrift';
 import { hasLocalFile, localFileUrl } from '../lib/localFiles';
-import type { Track } from '../types';
+import type { Source, Track } from '../types';
 
 let audio: HTMLAudioElement | null = null;
 let timer: number | null = null;
@@ -22,6 +22,18 @@ export function playbackModeFor(t: Track | null): PlaybackMode {
     if (src === 'spotify' || src === 'youtube') return 'preview';
   }
   return t.sources.includes('local') && hasLocalFile(t.localFileId) ? 'local' : 'preview';
+}
+
+/** The source Drift will actually use for this track, following the user's playback order. */
+export function activeSource(t: Track | null): Source | null {
+  if (!t) return null;
+  const { sourceOrder, enabledSources } = useDrift.getState().settings;
+  for (const src of sourceOrder) {
+    if (!enabledSources[src] || !t.sources.includes(src)) continue;
+    if (src === 'local' && !hasLocalFile(t.localFileId)) continue;
+    return src;
+  }
+  return t.sources.find((s) => s !== 'local') ?? t.sources[0] ?? null;
 }
 
 function stopTimer() {

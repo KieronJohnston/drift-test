@@ -41,7 +41,7 @@ export function Cover({ hue = 220, label = '', size, radius = 'var(--radius-thum
   const fontSize = fill ? 'clamp(24px, 6vw, 64px)' : Math.max(11, (size ?? 40) * 0.38);
   return (
     <div aria-hidden style={{ ...style, background: bg, color: fg, borderRadius: round ? 999 : radius, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-head)', fontWeight: 700, fontSize, userSelect: 'none' }}>
-      {label.replace(/^(The |Sample )/, '').charAt(0).toUpperCase()}
+      {label.replace(/^The /, '').replace(/^Sample (Artist |Album |Song |Playlist: ?)?/, '').charAt(0).toUpperCase()}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useDrift, useCurrentTrack } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { Cover, SourceBadge, TrackCover, formatMs, AddToPlaylist } from '../components/ui';
-import { seekTo, skipNext, playbackModeFor } from '../player/engine';
+import { seekTo, skipNext, playbackModeFor, activeSource } from '../player/engine';
 
 const NAV = [
   { to: '/', label: 'Home', icon: 'home', end: true },
@@ -71,7 +71,7 @@ function NowPlayingPanel() {
             <div className="head" style={{ fontSize: 18, fontWeight: 700 }}>{t.title}</div>
             <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{t.artist} · {t.album}</div>
             <div className="row muted" style={{ gap: 6, fontSize: 11, marginTop: 8 }}>
-              {fromPl ? <>From {fromPl.name} via</> : <>Playing via</>} <SourceBadge source={t.sources[0]} />
+              {fromPl ? <>From {fromPl.name} via</> : <>Playing via</>} <SourceBadge source={activeSource(t) ?? t.sources[0]} />
             </div>
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -148,7 +148,7 @@ function PlayerBar() {
               style={{ flex: 1, background: `linear-gradient(to right, var(--accent) ${pct}%, var(--track) ${pct}%)` }} className="seek" />
             <span>-{formatMs(Math.max(0, dur - s.positionMs))}</span>
           </div>
-          {t && mode === 'preview' && <div className="faint" style={{ fontSize: 10 }}>Preview mode: {t.sources[0] === 'youtube' ? 'YouTube' : 'Spotify'} playback turns on once connected</div>}
+          {t && mode === 'preview' && <div className="faint" style={{ fontSize: 10 }}>Preview mode: {activeSource(t) === 'youtube' ? 'YouTube' : 'Spotify'} playback turns on once connected</div>}
         </div>
         <div className="row" style={{ gap: 8 }}>
           <button type="button" className={`icon-btn ${s.panelOpen ? 'on' : ''}`} onClick={() => s.setPanelOpen(!s.panelOpen)} aria-label="Now Playing panel" aria-pressed={s.panelOpen} title="Now Playing panel"><Icon name="panel" /></button>

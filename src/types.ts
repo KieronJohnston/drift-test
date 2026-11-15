@@ -61,6 +61,8 @@ export interface Play {
   /** Drift-only: which source played it, and the Drift track id when known. */
   source?: Source;
   trackId?: string;
+  /** True when Drift itself recorded this play (vs imported from a Spotify export). */
+  drift?: boolean;
 }
 
 export type TimeRange = '4w' | '6m' | 'all';
