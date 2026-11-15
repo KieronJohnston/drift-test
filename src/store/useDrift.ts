@@ -1,0 +1,304 @@
+// Single app store. Persisted to IndexedDB (histories can be tens of MB, too big for localStorage).
+import { create } from 'zustand';
+import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware';
+import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
+import type { Play, Playlist, QueueItem, Settings, Track } from '../types';
+import { makeSampleLibrary } from '../data/sample';
+import { buildFlow } from '../lib/smartflow';
+
+const idbStorage: StateStorage = {
+  getItem: async (name) => (await idbGet<string>(name)) ?? null,
+  setItem: async (name, value) => { await idbSet(name, value); },
+  removeItem: async (name) => { await idbDel(name); },
+};
+
+export type Repeat = 'off' | 'all' | 'one';
+
+export const defaultSettings: Settings = {
+  displayName: '',
+  username: '',
+  accent: 'blue',
+  compact: false,
+  reduceMotion: false,
+  sourceOrder: ['spotify', 'local', 'youtube'],
+  enabledSources: { spotify: true, local: true, youtube: true },
+  shuffleDefault: false,
+  crossfadeSec: 0,
+  gapless: true,
+  normalise: true,
+  autoFollow: true,
+  flowMode: 'balanced',
+  playlistsSteer: true,
+  playlistFirst: true,
+  allowYoutubeOnly: true,
+  hideExplicit: false,
+  countPlayAfterSec: 30,
+  hasOnboarded: false,
+};
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const nowIso = () => new Date().toISOString();
+
+export interface DriftState {
+  // library
+  tracks: Record<string, Track>;
+  playlists: Playlist[];
+  plays: Play[];
+  usingSample: boolean;
+  // player
+  currentId: string | null;
+  isPlaying: boolean;
+  positionMs: number;
+  volume: number;
+  shuffle: boolean;
+  repeat: Repeat;
+  queue: QueueItem[];
+  history: string[];
+  /** Which playlist (if any) the current song is playing from. */
+  playingFromPlaylistId: string | null;
+  // ui
+  navCollapsed: boolean;
+  panelOpen: boolean;
+  // settings
+  settings: Settings;
+
+  // library actions
+  upsertTracks: (tracks: Track[]) => void;
+  importPlays: (plays: Play[]) => { added: number; skippedDuplicates: number };
+  loadSample: () => void;
+  clearImportedHistory: () => void;
+  clearEverything: () => void;
+  createPlaylist: (name: string, trackIds?: string[]) => string;
+  updatePlaylist: (id: string, patch: Partial<Pick<Playlist, 'name' | 'description' | 'trackIds' | 'hue'>>) => void;
+  deletePlaylist: (id: string) => void;
+  addToPlaylist: (playlistId: string, trackId: string) => void;
+  removeFromPlaylist: (playlistId: string, trackId: string) => void;
+  togglePin: (playlistId: string) => void;
+  // player actions
+  playTrack: (trackId: string, opts?: { playlistId?: string; queue?: QueueItem[] }) => void;
+  playPlaylist: (playlistId: string, opts?: { shuffle?: boolean }) => void;
+  togglePlay: () => void;
+  next: () => void;
+  prev: () => void;
+  seek: (ms: number) => void;
+  setPosition: (ms: number) => void;
+  setVolume: (v: number) => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  enqueue: (trackId: string, reason?: string) => void;
+  refillFlow: () => void;
+  recordPlay: (trackId: string, msPlayed: number, skipped: boolean) => void;
+  // ui/settings
+  toggleNav: () => void;
+  setPanelOpen: (open: boolean) => void;
+  setSettings: (patch: Partial<Settings>) => void;
+}
+
+function shuffled<T>(arr: T[]): T[] {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export const useDrift = create<DriftState>()(
+  persist(
+    (set, get) => ({
+      tracks: {},
+      playlists: [
+        { id: 'liked', name: 'Liked Songs', trackIds: [], pinned: true, createdAt: nowIso(), updatedAt: nowIso(), origin: 'drift', hue: 220 },
+      ],
+      plays: [],
+      usingSample: false,
+      currentId: null,
+      isPlaying: false,
+      positionMs: 0,
+      volume: 0.7,
+      shuffle: false,
+      repeat: 'off',
+      queue: [],
+      history: [],
+      playingFromPlaylistId: null,
+      navCollapsed: false,
+      panelOpen: true,
+      settings: defaultSettings,
+
+      upsertTracks: (list) => set((s) => {
+        const tracks = { ...s.tracks };
+        for (const t of list) tracks[t.id] = { ...tracks[t.id], ...t };
+        return { tracks };
+      }),
+
+      importPlays: (incoming) => {
+        const existing = new Set(get().plays.map((p) => `${p.ts}|${p.master_metadata_track_name}|${p.ms_played}`));
+        const fresh = incoming.filter((p) => !existing.has(`${p.ts}|${p.master_metadata_track_name}|${p.ms_played}`));
+        set((s) => ({ plays: [...s.plays, ...fresh].sort((a, b) => a.ts.localeCompare(b.ts)) }));
+        return { added: fresh.length, skippedDuplicates: incoming.length - fresh.length };
+      },
+
+      loadSample: () => {
+        const { tracks, playlists, plays } = makeSampleLibrary();
+        set({
+          tracks: Object.fromEntries(tracks.map((t) => [t.id, t])),
+          playlists,
+          plays,
+          usingSample: true,
+        });
+      },
+
+      clearImportedHistory: () => set({ plays: [] }),
+
+      clearEverything: () => set({
+        tracks: {}, plays: [], usingSample: false, queue: [], history: [], currentId: null, isPlaying: false, positionMs: 0,
+        playlists: [{ id: 'liked', name: 'Liked Songs', trackIds: [], pinned: true, createdAt: nowIso(), updatedAt: nowIso(), origin: 'drift', hue: 220 }],
+      }),
+
+      createPlaylist: (name, trackIds = []) => {
+        const id = `pl-${uid()}`;
+        set((s) => ({ playlists: [...s.playlists, { id, name, trackIds, createdAt: nowIso(), updatedAt: nowIso(), origin: 'drift', hue: Math.floor(Math.random() * 360) }] }));
+        return id;
+      },
+      updatePlaylist: (id, patch) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: nowIso() } : p)) })),
+      deletePlaylist: (id) => set((s) => ({ playlists: s.playlists.filter((p) => p.id !== id || p.id === 'liked') })),
+      addToPlaylist: (playlistId, trackId) => {
+        set((s) => ({
+          playlists: s.playlists.map((p) => (p.id === playlistId && !p.trackIds.includes(trackId) ? { ...p, trackIds: [...p.trackIds, trackId], updatedAt: nowIso() } : p)),
+        }));
+        // Songs in the playing playlist go into Up next before Smart Flow.
+        const st = get();
+        if (st.settings.playlistFirst && st.playingFromPlaylistId === playlistId && trackId !== st.currentId && !st.queue.some((q) => q.trackId === trackId)) {
+          const firstFlow = st.queue.findIndex((q) => q.from === 'flow');
+          const item: QueueItem = { trackId, reason: 'in your playlist', from: 'playlist' };
+          const queue = st.queue.slice();
+          queue.splice(firstFlow === -1 ? queue.length : firstFlow, 0, item);
+          set({ queue });
+        }
+      },
+      removeFromPlaylist: (playlistId, trackId) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === playlistId ? { ...p, trackIds: p.trackIds.filter((t) => t !== trackId), updatedAt: nowIso() } : p)) })),
+      togglePin: (playlistId) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === playlistId ? { ...p, pinned: !p.pinned } : p)) })),
+
+      playTrack: (trackId, opts) => {
+        const st = get();
+        const prevId = st.currentId;
+        set({
+          currentId: trackId,
+          isPlaying: true,
+          positionMs: 0,
+          playingFromPlaylistId: opts?.playlistId ?? null,
+          history: prevId ? [...st.history, prevId].slice(-200) : st.history,
+          queue: opts?.queue ?? st.queue.filter((q) => q.trackId !== trackId),
+        });
+        get().refillFlow();
+      },
+
+      playPlaylist: (playlistId, opts) => {
+        const st = get();
+        const pl = st.playlists.find((p) => p.id === playlistId);
+        if (!pl || !pl.trackIds.length) return;
+        const doShuffle = opts?.shuffle ?? st.shuffle;
+        const order = doShuffle ? shuffled(pl.trackIds) : pl.trackIds.slice();
+        const [first, ...rest] = order;
+        set({ shuffle: doShuffle });
+        get().playTrack(first, { playlistId, queue: rest.map((id) => ({ trackId: id, reason: 'in your playlist', from: 'playlist' as const })) });
+      },
+
+      togglePlay: () => set((s) => ({ isPlaying: s.currentId ? !s.isPlaying : false })),
+
+      next: () => {
+        const st = get();
+        if (st.repeat === 'one' && st.currentId) { set({ positionMs: 0, isPlaying: true }); return; }
+        const [head, ...rest] = st.queue;
+        if (!head) {
+          if (st.repeat === 'all' && st.playingFromPlaylistId) { get().playPlaylist(st.playingFromPlaylistId); return; }
+          set({ isPlaying: false, positionMs: 0 });
+          return;
+        }
+        get().playTrack(head.trackId, { playlistId: st.playingFromPlaylistId ?? undefined, queue: rest });
+      },
+
+      prev: () => {
+        const st = get();
+        if (st.positionMs > 3000 || !st.history.length) { set({ positionMs: 0 }); return; }
+        const prevId = st.history[st.history.length - 1];
+        const queue = st.currentId ? [{ trackId: st.currentId, reason: 'played before', from: 'manual' as const }, ...st.queue] : st.queue;
+        set({ currentId: prevId, history: st.history.slice(0, -1), queue, positionMs: 0, isPlaying: true });
+      },
+
+      seek: (ms) => set({ positionMs: Math.max(0, ms) }),
+      setPosition: (ms) => set({ positionMs: ms }),
+      setVolume: (v) => set({ volume: Math.max(0, Math.min(1, v)) }),
+
+      toggleShuffle: () => {
+        const st = get();
+        const shuffle = !st.shuffle;
+        // Shuffle only reorders playlist songs; Smart Flow stays after them.
+        const pl = st.queue.filter((q) => q.from === 'playlist');
+        const others = st.queue.filter((q) => q.from !== 'playlist');
+        const ordered = shuffle ? shuffled(pl) : (() => {
+          const playlist = st.playlists.find((p) => p.id === st.playingFromPlaylistId);
+          if (!playlist) return pl;
+          return pl.slice().sort((a, b) => playlist.trackIds.indexOf(a.trackId) - playlist.trackIds.indexOf(b.trackId));
+        })();
+        set({ shuffle, queue: [...ordered, ...others] });
+      },
+      cycleRepeat: () => set((s) => ({ repeat: s.repeat === 'off' ? 'all' : s.repeat === 'all' ? 'one' : 'off' })),
+
+      enqueue: (trackId, reason = 'added by you') => set((s) => {
+        const firstFlow = s.queue.findIndex((q) => q.from === 'flow');
+        const queue = s.queue.slice();
+        queue.splice(firstFlow === -1 ? queue.length : firstFlow, 0, { trackId, reason, from: 'manual' });
+        return { queue };
+      }),
+
+      refillFlow: () => {
+        const st = get();
+        if (!st.settings.autoFollow || !st.currentId) return;
+        const flowCount = st.queue.filter((q) => q.from === 'flow').length;
+        if (flowCount >= 5) return;
+        const lastId = [...st.queue].reverse()[0]?.trackId ?? st.currentId;
+        const seed = st.tracks[lastId] ?? st.tracks[st.currentId];
+        if (!seed) return;
+        const exclude = new Set<string>([st.currentId, ...st.queue.map((q) => q.trackId), ...st.history.slice(-30)]);
+        const items = buildFlow(seed, {
+          tracks: st.tracks, plays: st.plays, playlists: st.playlists, mode: st.settings.flowMode,
+          playlistsSteer: st.settings.playlistsSteer, hideExplicit: st.settings.hideExplicit,
+          allowYoutubeOnly: st.settings.allowYoutubeOnly, exclude,
+        }, 8 - flowCount);
+        set({ queue: [...st.queue, ...items] });
+      },
+
+      recordPlay: (trackId, msPlayed, skipped) => {
+        const st = get();
+        const t = st.tracks[trackId];
+        if (!t || msPlayed < st.settings.countPlayAfterSec * 1000 && !skipped) return;
+        const play: Play = {
+          ts: nowIso(), ms_played: Math.round(msPlayed),
+          master_metadata_track_name: t.title, master_metadata_album_artist_name: t.artist,
+          master_metadata_album_album_name: t.album, spotify_track_uri: t.spotifyUri ?? null,
+          reason_end: skipped ? 'fwdbtn' : 'trackdone', skipped, shuffle: st.shuffle,
+          source: t.sources[0], trackId,
+        };
+        set({ plays: [...st.plays, play] });
+      },
+
+      toggleNav: () => set((s) => ({ navCollapsed: !s.navCollapsed })),
+      setPanelOpen: (open) => set({ panelOpen: open }),
+      setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+    }),
+    {
+      name: 'drift-store-v1',
+      storage: createJSONStorage(() => idbStorage),
+      partialize: (s) => ({
+        tracks: s.tracks, playlists: s.playlists, plays: s.plays, usingSample: s.usingSample,
+        volume: s.volume, shuffle: s.shuffle, repeat: s.repeat, navCollapsed: s.navCollapsed,
+        panelOpen: s.panelOpen, settings: s.settings, history: s.history,
+        currentId: s.currentId, queue: s.queue, playingFromPlaylistId: s.playingFromPlaylistId,
+      }),
+    },
+  ),
+);
+
+/** Convenience selectors */
+export const useCurrentTrack = () => useDrift((s) => (s.currentId ? s.tracks[s.currentId] ?? null : null));
