@@ -1,5 +1,6 @@
 // Full-screen Now Playing: big cover, Lyrics / Up next / Why this song tabs, full controls.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useLyrics, currentLineIndex } from '../lib/lyrics';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDrift, useCurrentTrack } from '../store/useDrift';
 import { Icon } from '../components/Icon';
@@ -14,17 +15,51 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 function LyricsTab() {
-  const widths = [62, 78, 54, 84, 70, 48, 76];
+  const t = useCurrentTrack();
+  const positionMs = useDrift((s) => s.positionMs);
+  const { status, lyrics, retry } = useLyrics(t);
+  const listRef = useRef<HTMLDivElement>(null);
+  const lines = lyrics?.synced ?? null;
+  const idx = lines ? currentLineIndex(lines, positionMs) : -1;
+
+  // Keep the current line in view (centred) as the song plays.
+  useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-line="${idx}"]`);
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [idx]);
+
+  if (!t) return null;
+  if (status === 'loading' || status === 'idle') return <div className="muted" style={{ fontSize: 14 }}>Looking for lyrics…</div>;
+  if (status === 'error') return (
+    <div className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
+      Couldn't reach the lyrics service. <button type="button" className="pill sm" onClick={retry} style={{ marginLeft: 8 }}>Try again</button>
+    </div>
+  );
+  if (status === 'none' || !lyrics) return <div className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>No lyrics found for this song yet.</div>;
+  if (lyrics.instrumental && !lines && !lyrics.plain) return <div className="muted" style={{ fontSize: 14 }}>This one's instrumental.</div>;
+
   return (
-    <div>
-      <div className="muted" style={{ fontSize: 14, lineHeight: 1.6, marginBottom: 20 }}>
-        Lyrics will appear here once a licensed lyrics provider is connected. They'll scroll with the song, with the current line highlighted.
-      </div>
-      <div aria-hidden style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {widths.map((w, i) => (
-          <div key={i} style={{ height: i === 3 ? 18 : 12, width: `${w}%`, borderRadius: 6, background: i === 3 ? 'var(--accent-soft)' : 'var(--surface)', opacity: i < 3 ? 0.5 : 1 }} />
-        ))}
-      </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0 }}>
+      {lines ? (
+        <div ref={listRef} role="list" aria-label="Lyrics" style={{ maxHeight: '52vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14, paddingRight: 8, maskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)' }}>
+          <div style={{ minHeight: '18vh' }} aria-hidden />
+          {lines.map((l, i) => {
+            const active = i === idx;
+            return (
+              <button key={i} type="button" role="listitem" data-line={i} onClick={() => seekTo(l.timeMs)} aria-current={active ? 'true' : undefined}
+                title={`Jump to ${formatMs(l.timeMs)}`}
+                style={{ border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'var(--font-head)', lineHeight: 1.35,
+                  fontSize: active ? 26 : 20, fontWeight: active ? 700 : 500, color: active ? 'var(--text)' : i < idx ? 'var(--text-faint)' : 'var(--text-muted)', transition: 'font-size 150ms ease, color 150ms ease' }}>
+                {l.text || '♪'}
+              </button>
+            );
+          })}
+          <div style={{ minHeight: '18vh' }} aria-hidden />
+        </div>
+      ) : (
+        <div style={{ maxHeight: '52vh', overflowY: 'auto', whiteSpace: 'pre-line', fontSize: 17, lineHeight: 1.8, color: 'var(--text-muted)' }}>{lyrics.plain}</div>
+      )}
+      <div className="faint" style={{ fontSize: 11 }}>{lyrics.attribution}{lines ? ' · synced · click a line to jump to it' : ' · not synced for this song'}</div>
     </div>
   );
 }

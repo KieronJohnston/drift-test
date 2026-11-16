@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { Cover, SourceBadge, TrackCover, formatMs, AddToPlaylist } from '../components/ui';
 import { seekTo, skipNext, playbackModeFor, activeSource } from '../player/engine';
 import { YouTubePanel } from '../components/YouTubePanel';
+import { useLyrics, currentLineIndex } from '../lib/lyrics';
 import * as spotifyPlayer from '../player/spotifyPlayer';
 
 const NAV = [
@@ -42,6 +43,33 @@ function Sidebar() {
         <Icon name="settings" />{!collapsed && <span>Settings</span>}
       </NavLink>
     </nav>
+  );
+}
+
+function LyricsPreview() {
+  const t = useCurrentTrack();
+  const positionMs = useDrift((s) => s.positionMs);
+  const { status, lyrics } = useLyrics(t);
+  if (status === 'loading' || status === 'idle') return <div className="faint" style={{ fontSize: 13 }}>Looking for lyrics…</div>;
+  if (!lyrics || status !== 'found') return <div className="faint" style={{ fontSize: 13 }}>No lyrics found for this song.</div>;
+  const lines = lyrics.synced;
+  if (!lines) {
+    const first = (lyrics.plain ?? '').split('\n').filter(Boolean).slice(0, 3);
+    return <div className="muted" style={{ fontSize: 13, lineHeight: 1.7 }}>{first.map((l, i) => <div key={i} className="truncate">{l}</div>)}</div>;
+  }
+  const idx = currentLineIndex(lines, positionMs);
+  const show = [idx - 1, idx, idx + 1].map((i) => (i >= 0 && i < lines.length ? lines[i] : null));
+  return (
+    <div aria-live="off">
+      {show.map((l, i) => (
+        <div key={i} className="truncate" style={i === 1
+          ? { fontSize: 15, fontWeight: 600, lineHeight: 1.7, color: 'var(--text)' }
+          : { fontSize: 13, lineHeight: 1.7, color: i === 0 ? 'var(--text-faint)' : 'var(--text-muted)' }}>
+          {l ? (l.text || '♪') : '\u00a0'}
+        </div>
+      ))}
+      <div className="faint" style={{ fontSize: 10, marginTop: 4 }}>{lyrics.attribution}</div>
+    </div>
   );
 }
 
@@ -85,7 +113,7 @@ function NowPlayingPanel() {
               <span className="eyebrow">Lyrics</span>
               <Link to="/now-playing?tab=lyrics" className="link" style={{ fontSize: 12 }}>Full lyrics ›</Link>
             </div>
-            <div className="faint" style={{ fontSize: 13, lineHeight: 1.7 }}>Lyrics appear here once a lyrics provider is connected.</div>
+            <LyricsPreview />
           </div>
           <div>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
