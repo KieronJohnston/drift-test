@@ -4,7 +4,7 @@ import { persist, createJSONStorage, type StateStorage } from 'zustand/middlewar
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 import type { Play, Playlist, QueueItem, Settings, Track } from '../types';
 import { makeSampleLibrary } from '../data/sample';
-import { buildFlow } from '../lib/smartflow';
+import { buildFlow, pickMoodSeed } from '../lib/smartflow';
 
 const idbStorage: StateStorage = {
   getItem: async (name) => (await idbGet<string>(name)) ?? null,
@@ -59,6 +59,8 @@ export interface DriftState {
   playingFromPlaylistId: string | null;
   /** Why the current song is playing (from its queue item), shown in "Why this song". */
   currentReason: string | null;
+  /** Mood chosen from a Smart Flow / mood tile; keeps steering Up next until the user picks a song themselves. */
+  flowMood: string | null;
   // ui
   navCollapsed: boolean;
   panelOpen: boolean;
@@ -80,7 +82,9 @@ export interface DriftState {
   /** Add or update playlists by id (used by Spotify sync); keeps the user's pin. */
   upsertPlaylists: (lists: Playlist[]) => void;
   // player actions
-  playTrack: (trackId: string, opts?: { playlistId?: string; queue?: QueueItem[]; reason?: string }) => void;
+  playTrack: (trackId: string, opts?: { playlistId?: string; queue?: QueueItem[]; reason?: string; keepMood?: boolean }) => void;
+  /** Switch straight to a song that fits `mood` and rebuild Up next around it. Returns false if no songs have sound data yet. */
+  startMoodFlow: (mood: string) => boolean;
   playPlaylist: (playlistId: string, opts?: { shuffle?: boolean }) => void;
   togglePlay: () => void;
   next: () => void;
@@ -127,6 +131,7 @@ export const useDrift = create<DriftState>()(
       history: [],
       playingFromPlaylistId: null,
       currentReason: null,
+      flowMood: null,
       navCollapsed: false,
       panelOpen: true,
       settings: defaultSettings,
@@ -202,10 +207,23 @@ export const useDrift = create<DriftState>()(
           positionMs: 0,
           playingFromPlaylistId: opts?.playlistId ?? null,
           currentReason: opts?.reason ?? null,
+          flowMood: opts?.keepMood ? st.flowMood : null,
           history: prevId ? [...st.history, prevId].slice(-200) : st.history,
           queue: opts?.queue ?? st.queue.filter((q) => q.trackId !== trackId),
         });
         get().refillFlow();
+      },
+
+      startMoodFlow: (mood) => {
+        const st = get();
+        const exclude = new Set<string>([...(st.currentId ? [st.currentId] : []), ...st.history.slice(-20)]);
+        const seed = pickMoodSeed(mood, Object.values(st.tracks), exclude);
+        if (!seed) return false;
+        // Clear the old Up next (it followed the previous song) so the new flow is built around this mood.
+        get().playTrack(seed.id, { queue: [], reason: `Smart Flow: fits your ${mood.toLowerCase()} mood` });
+        set({ flowMood: mood, queue: [] });
+        get().refillFlow();
+        return true;
       },
 
       playPlaylist: (playlistId, opts) => {
@@ -230,7 +248,7 @@ export const useDrift = create<DriftState>()(
           set({ isPlaying: false, positionMs: 0 });
           return;
         }
-        get().playTrack(head.trackId, { playlistId: st.playingFromPlaylistId ?? undefined, queue: rest, reason: head.reason });
+        get().playTrack(head.trackId, { playlistId: st.playingFromPlaylistId ?? undefined, queue: rest, reason: head.reason, keepMood: true });
       },
 
       prev: () => {
@@ -280,7 +298,8 @@ export const useDrift = create<DriftState>()(
           tracks: st.tracks, plays: st.plays, playlists: st.playlists, mode: st.settings.flowMode,
           playlistsSteer: st.settings.playlistsSteer, hideExplicit: st.settings.hideExplicit,
           allowYoutubeOnly: st.settings.allowYoutubeOnly, exclude,
-          mood: st.settings.startMood,
+          mood: st.flowMood ?? st.settings.startMood,
+          moodWeight: st.flowMood ? 0.45 : 0.12,
         }, 8 - flowCount);
         set({ queue: [...st.queue, ...items] });
       },
@@ -314,7 +333,7 @@ export const useDrift = create<DriftState>()(
         tracks: s.tracks, playlists: s.playlists, plays: s.plays, usingSample: s.usingSample,
         volume: s.volume, shuffle: s.shuffle, repeat: s.repeat, navCollapsed: s.navCollapsed,
         panelOpen: s.panelOpen, settings: s.settings, history: s.history,
-        currentId: s.currentId, queue: s.queue, playingFromPlaylistId: s.playingFromPlaylistId, currentReason: s.currentReason,
+        currentId: s.currentId, queue: s.queue, playingFromPlaylistId: s.playingFromPlaylistId, currentReason: s.currentReason, flowMood: s.flowMood,
       }),
     },
   ),

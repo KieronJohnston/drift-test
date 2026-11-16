@@ -6,6 +6,7 @@ import { useDrift } from '../store/useDrift';
 import { Cover, TrackCover, EmptyState } from '../components/ui';
 import { Icon } from '../components/Icon';
 import type { Play, Track } from '../types';
+import { soundCoverage, useEnrichStatus } from '../lib/enrich';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -31,6 +32,9 @@ export default function HomePage() {
   const plays = useDrift((s) => s.plays);
   const togglePin = useDrift((s) => s.togglePin);
   const playTrack = useDrift((s) => s.playTrack);
+  const startMoodFlow = useDrift((s) => s.startMoodFlow);
+  const [moodNote, setMoodNote] = useState<string | null>(null);
+  const enrich = useEnrichStatus();
   const playPlaylist = useDrift((s) => s.playPlaylist);
   const loadSample = useDrift((s) => s.loadSample);
 
@@ -74,8 +78,8 @@ export default function HomePage() {
     return [
       { label: 'From your top artist', note: topArtist ? `Starts with ${topArtist}` : 'Starts with someone you play a lot', track: byArtist[0] ?? fallback, hue: 220 },
       { label: 'From recently added', note: 'Your newest songs', track: recentAdded ?? fallback, hue: 260 },
-      { label: 'Chill', note: 'Low energy, slower tempo', track: chill ?? fallback, hue: 190 },
-      { label: 'High energy', note: 'Faster tempo, upbeat', track: high ?? fallback, hue: 330 },
+      { label: 'Chill', note: 'Low energy, slower tempo', track: chill ?? fallback, hue: 190, mood: 'Chill' },
+      { label: 'High energy', note: 'Faster tempo, upbeat', track: high ?? fallback, hue: 330, mood: 'High energy' },
     ];
   }, [libraryEmpty, plays, trackList]);
 
@@ -235,12 +239,23 @@ export default function HomePage() {
       ) : (
         <section className="section" aria-label="Start a Smart Flow">
           {sectionHead('Start a Smart Flow', <span className="muted" style={{ fontSize: 12 }}>Pick a starting point, Drift follows from there</span>)}
+          {moodNote && <div role="status" className="muted" style={{ fontSize: 13, marginBottom: 14 }}>{moodNote}</div>}
           <div className="grid-tiles">
             {seeds.map((s) => (
               <div key={s.label} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ position: 'relative' }}>
                   <Cover hue={s.hue} label={s.label} fill radius="24px" />
-                  <button type="button" className="icon-btn" onClick={() => s.track && playTrack(s.track.id)} disabled={!s.track} aria-label={`Start Smart Flow: ${s.label}`}
+                  <button type="button" className="icon-btn" onClick={() => {
+                      if ('mood' in s && s.mood) {
+                        setMoodNote(null);
+                        if (!startMoodFlow(s.mood)) {
+                          const c = soundCoverage(useDrift.getState().tracks);
+                          setMoodNote(enrich.running
+                            ? `Drift is still learning how your songs sound (${enrich.soundDone} of ${enrich.soundTotal} checked). Try again in a moment.`
+                            : `Drift doesn't know how your songs sound yet (${c.withSound} of ${c.total} analysed). Check Import & Connect › Song analysis.`);
+                        }
+                      } else if (s.track) playTrack(s.track.id);
+                    }} disabled={!s.track} aria-label={`Start Smart Flow: ${s.label}`}
                     style={{ position: 'absolute', right: 12, bottom: 12, width: 44, height: 44, background: 'var(--accent)', color: 'var(--accent-text)' }}>
                     <Icon name="play" size={16} />
                   </button>

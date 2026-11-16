@@ -11,6 +11,7 @@ import type { Source } from '../types';
 import { useSearchParams } from 'react-router-dom';
 import { useSpotifyAuth, login, logout, isOnLocalhost } from '../lib/spotify/auth';
 import { syncFromSpotify, type SyncProgress } from '../lib/spotify/sync';
+import { enrichLibrary, useEnrichStatus, hasLastfmKey } from '../lib/enrich';
 import { disconnectPlayer, diagnose as diagnosePlayback, getStatus as getPlayerStatus, onStatus as onPlayerStatus, type PlayerStatus } from '../player/spotifyPlayer';
 
 const SOURCE_NAME: Record<Source, string> = { spotify: 'Spotify', local: 'Local files', youtube: 'YouTube' };
@@ -92,6 +93,7 @@ function SpotifyRow() {
       upsertPlaylists(r.playlists);
       r.likedTrackIds.forEach((id) => addToPlaylist('liked', id));
       const res = importPlays(r.plays);
+      void enrichLibrary();
       setMsg(`Synced ${formatCount(r.tracks.length)} songs, ${r.playlists.length} playlists and ${res.added} recent plays.` +
         (r.skippedPlaylists.length ? ` Skipped ${r.skippedPlaylists.length} playlists Spotify wouldn't share.` : ''));
     } catch (e) {
@@ -135,6 +137,36 @@ function SpotifyRow() {
   );
 }
 
+function SongAnalysis() {
+  const st = useEnrichStatus();
+  const tracks = useDrift((s) => s.tracks);
+  const list = Object.values(tracks);
+  const withSound = list.filter((t) => t.features?.energy != null).length;
+  const withGenres = list.filter((t) => t.genres?.length).length;
+  return (
+    <div className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+        <div className="row" style={{ gap: 10 }}><span style={{ fontWeight: 600 }}>Song analysis</span>{st.running && <span className="muted" style={{ fontSize: 12 }}>Working…</span>}</div>
+        <div className="muted" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.6 }}>
+          Spotify no longer shares how songs sound, so Drift looks it up. This powers Smart Flow, mood tiles and the genre chart.
+        </div>
+        <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13, lineHeight: 1.7 }}>
+          <li><strong>Sound</strong> (tempo, energy, mood) from ReccoBeats: {withSound} of {list.length} songs
+            {st.phase === 'sound' && st.running && st.soundTotal > 0 && <span className="muted"> · checking {st.soundDone}/{st.soundTotal}</span>}
+            {st.soundError && <div style={{ color: 'var(--danger)' }}>{st.soundError}</div>}
+          </li>
+          <li><strong>Genres</strong> from Last.fm: {hasLastfmKey() ? `${withGenres} of ${list.length} songs` : <span className="muted">add a Last.fm API key to .env.local (VITE_LASTFM_API_KEY) and restart</span>}
+            {st.phase === 'genres' && st.running && st.genresTotal > 0 && <span className="muted"> · checking {st.genresDone}/{st.genresTotal}</span>}
+            {st.genresError && <div style={{ color: 'var(--danger)' }}>{st.genresError}</div>}
+          </li>
+        </ul>
+        <div className="faint" style={{ fontSize: 11, marginTop: 6 }}>Only song IDs and names are sent. Each song is checked once.</div>
+      </div>
+      <button type="button" className="pill sm" disabled={st.running} onClick={() => void enrichLibrary({ retryFailed: true })}>{st.running ? 'Analysing…' : 'Analyse again'}</button>
+    </div>
+  );
+}
+
 function Accounts() {
   const rows = [
     { name: 'Last.fm', gives: 'Better similar-song suggestions and listening from other apps.', note: 'Coming soon — needs an API key' },
@@ -143,6 +175,7 @@ function Accounts() {
   return (
     <div>
       <SpotifyRow />
+      <SongAnalysis />
       {rows.map((r) => (
         <div key={r.name} className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 280px', minWidth: 0 }}>

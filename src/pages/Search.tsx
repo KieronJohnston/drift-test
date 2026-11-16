@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { AddToPlaylist, Cover, EmptyState, TrackCover, TrackRow, formatMs } from '../components/ui';
 import { MOODS, getRecentSearches, pickMoodSeed, pushRecentSearch, saveRecentSearches, searchLibrary, type Mood } from '../lib/search';
 import type { Track } from '../types';
+import { MOOD_TARGETS } from '../lib/smartflow';
 
 type Filter = 'all' | 'songs' | 'artists' | 'albums' | 'playlists' | 'local';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -35,6 +36,7 @@ export default function SearchPage() {
   const playlists = useDrift((s) => s.playlists);
   const plays = useDrift((s) => s.plays);
   const playTrack = useDrift((s) => s.playTrack);
+  const startMoodFlow = useDrift((s) => s.startMoodFlow);
   const playPlaylist = useDrift((s) => s.playPlaylist);
   const tracks = useMemo(() => Object.values(tracksMap), [tracksMap]);
 
@@ -64,6 +66,7 @@ export default function SearchPage() {
       const old = tracks.filter((t) => { const l = last.get(t.id); return l != null && now - l > 90 * 86400000; });
       if (old.length) pool = old;
     }
+    if (MOOD_TARGETS[m.name] && startMoodFlow(m.name)) return;
     const seed = pickMoodSeed(m, pool);
     if (seed) playTrack(seed.id);
   };

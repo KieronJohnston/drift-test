@@ -25,6 +25,9 @@ export interface Track {
   genres?: string[];
   features?: AudioFeatures;
   explicit?: boolean;
+  /** When Drift last asked ReccoBeats / Last.fm about this song (so failures aren't retried every launch). */
+  featuresCheckedAt?: string;
+  genresCheckedAt?: string;
   /** Hue 0..360 used for the generated placeholder cover. */
   hue: number;
   addedAt?: string; // ISO date

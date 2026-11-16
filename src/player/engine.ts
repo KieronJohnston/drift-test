@@ -11,6 +11,7 @@ import { findVideoId, getCachedVideoId, hasApiKey } from '../lib/youtube/match';
 import * as sp from './spotifyPlayer';
 import * as yt from './youtubePlayer';
 import type { Source, Track } from '../types';
+import { enrichLibrary } from '../lib/enrich';
 
 export type PlaybackMode = 'local' | 'spotify' | 'youtube' | 'preview' | 'none';
 
@@ -141,6 +142,9 @@ export function startEngine() {
   // Load Spotify's player as soon as the app opens (not on the first click), and unlock audio on
   // the user's first click or key press so playback isn't blocked as autoplay.
   if (spotifyConnected()) void sp.ensureReady().catch(() => undefined);
+  // Look up sound data / genres for songs that lack them, once the saved library has loaded.
+  const kickEnrich = () => window.setTimeout(() => void enrichLibrary(), 1500);
+  if (useDrift.persist.hasHydrated()) kickEnrich(); else useDrift.persist.onFinishHydration(kickEnrich);
   const unlock = () => { sp.unlockAudio(); };
   window.addEventListener('pointerdown', unlock, { capture: true });
   window.addEventListener('keydown', unlock, { capture: true });
