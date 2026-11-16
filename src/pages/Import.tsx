@@ -8,6 +8,10 @@ import { importLocalFiles, pickFolderFiles, filesFromInput, supportsFolderPicker
 import { analyseAll } from '../lib/analyse';
 import { getLocalFile } from '../lib/localFiles';
 import type { Source } from '../types';
+import { useSearchParams } from 'react-router-dom';
+import { useSpotifyAuth, login, logout, isOnLocalhost } from '../lib/spotify/auth';
+import { syncFromSpotify, type SyncProgress } from '../lib/spotify/sync';
+import { disconnectPlayer } from '../player/spotifyPlayer';
 
 const SOURCE_NAME: Record<Source, string> = { spotify: 'Spotify', local: 'Local files', youtube: 'YouTube' };
 const SOURCE_NOTE: Record<Source, string> = {
@@ -39,22 +43,85 @@ function Bar({ pct }: { pct: number }) {
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 /* ---------- Step 1: accounts ---------- */
+function StatusDot({ on }: { on: boolean }) {
+  return <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: on ? 'var(--accent)' : 'var(--border-strong)' }} />;
+}
+
+function SpotifyRow() {
+  const auth = useSpotifyAuth();
+  const [params] = useSearchParams();
+  const [msg, setMsg] = useState<string | null>(params.get('spotify') === 'connected' ? 'Spotify connected. Sync your library to bring in your songs and playlists.' : null);
+  const [syncing, setSyncing] = useState(false);
+  const upsertTracks = useDrift((s) => s.upsertTracks);
+  const importPlays = useDrift((s) => s.importPlays);
+  const upsertPlaylists = useDrift((s) => s.upsertPlaylists);
+  const addToPlaylist = useDrift((s) => s.addToPlaylist);
+
+  async function runSync() {
+    setSyncing(true);
+    try {
+      const r = await syncFromSpotify((p: SyncProgress) => setMsg(p.message));
+      const existing = useDrift.getState().tracks;
+      upsertTracks(r.tracks.filter((t) => !existing[t.id]));
+      upsertPlaylists(r.playlists);
+      r.likedTrackIds.forEach((id) => addToPlaylist('liked', id));
+      const res = importPlays(r.plays);
+      setMsg(`Synced ${formatCount(r.tracks.length)} songs, ${r.playlists.length} playlists and ${res.added} recent plays.` +
+        (r.skippedPlaylists.length ? ` Skipped ${r.skippedPlaylists.length} playlists Spotify wouldn't share.` : ''));
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  return (
+    <div className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+        <div className="row" style={{ gap: 10 }}>
+          <span style={{ fontWeight: 600 }}>Spotify</span>
+          <span className="row muted" style={{ gap: 6, fontSize: 12 }}>
+            <StatusDot on={auth.connected} /> {auth.connected ? `Connected as ${auth.profile?.displayName ?? 'your account'}` : 'Not connected'}
+          </span>
+        </div>
+        <div className="muted" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.5 }}>
+          Play full songs in Drift (Premium needed), and bring in your liked songs, playlists and recent plays.
+          {auth.connected && auth.profile?.product && auth.profile.product !== 'premium' && <> Playback needs Premium; your library still syncs.</>}
+        </div>
+        {msg && <div className="muted" role="status" style={{ fontSize: 12, marginTop: 6 }}>{msg}</div>}
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        {!auth.configured ? (
+          <span className="faint" style={{ fontSize: 11, maxWidth: 260, textAlign: 'right' }}>
+            Add your Spotify Client ID to <code>.env.local</code> (see <code>.env.example</code>) and restart <code>npm run dev</code>.
+          </span>
+        ) : auth.connected ? (
+          <>
+            <button type="button" className="pill sm primary" onClick={() => void runSync()} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync library'}</button>
+            <button type="button" className="pill sm" onClick={() => { disconnectPlayer(); logout(); setMsg(null); }}>Disconnect</button>
+          </>
+        ) : (
+          <button type="button" className="pill sm primary" onClick={() => void login()}>{isOnLocalhost() ? 'Switch to 127.0.0.1 and connect' : 'Connect Spotify'}</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Accounts() {
   const rows = [
-    { name: 'Spotify', gives: 'Play full songs, keep stats up to date after your import.', note: 'Coming soon — needs a Spotify developer app' },
     { name: 'Last.fm', gives: 'Better similar-song suggestions and listening from other apps.', note: 'Coming soon — needs an API key' },
     { name: 'ListenBrainz', gives: 'Open-source alternative for tracking listens and finding similar music.', note: 'Coming soon' },
   ];
   return (
     <div>
+      <SpotifyRow />
       {rows.map((r) => (
         <div key={r.name} className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 280px', minWidth: 0 }}>
             <div className="row" style={{ gap: 10 }}>
               <span style={{ fontWeight: 600 }}>{r.name}</span>
-              <span className="row muted" style={{ gap: 6, fontSize: 12 }}>
-                <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--border-strong)' }} /> Not connected
-              </span>
+              <span className="row muted" style={{ gap: 6, fontSize: 12 }}><StatusDot on={false} /> Not connected</span>
             </div>
             <div className="muted" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.5 }}>{r.gives}</div>
           </div>

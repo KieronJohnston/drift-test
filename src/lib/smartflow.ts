@@ -18,6 +18,28 @@ export interface FlowContext {
   allowYoutubeOnly: boolean;
   /** Track ids to avoid (recently played / already queued). */
   exclude: Set<string>;
+  /** Optional mood from the welcome screen; gently biases picks once a song is playing. */
+  mood?: string | null;
+}
+
+/** Target features per welcome-screen mood (energy, valence, tempo). */
+const MOOD_TARGETS: Record<string, { energy?: number; valence?: number; tempo?: number }> = {
+  Focus: { energy: 0.35, valence: 0.5, tempo: 95 },
+  Chill: { energy: 0.25, valence: 0.55, tempo: 85 },
+  Upbeat: { energy: 0.75, valence: 0.8, tempo: 120 },
+  'Late night': { energy: 0.35, valence: 0.3, tempo: 90 },
+  Workout: { energy: 0.9, valence: 0.6, tempo: 135 },
+};
+
+function moodFit(t: Track, mood: string | null | undefined): number {
+  const target = mood ? MOOD_TARGETS[mood] : undefined;
+  const f = t.features;
+  if (!target || !f) return 0;
+  const parts: number[] = [];
+  if (target.energy != null && f.energy != null) parts.push(1 - Math.abs(target.energy - f.energy));
+  if (target.valence != null && f.valence != null) parts.push(1 - Math.abs(target.valence - f.valence));
+  if (target.tempo != null && f.tempo != null) parts.push(1 - clamp01(Math.abs(target.tempo - f.tempo) / 50));
+  return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
 }
 
 export interface Scored {
@@ -97,7 +119,8 @@ export function getSimilar(seed: Track, ctx: FlowContext, limit = 20): Scored[] 
     const novelty = h ? 0 : 1;
 
     const soundPart = sound ?? genre; // fall back to genre when features unknown
-    const score = w.sound * soundPart + w.genre * genre + w.artist * artist + w.steer * steer + w.habit * habit + w.novelty * novelty;
+    const mood = moodFit(t, ctx.mood);
+    const score = w.sound * soundPart + w.genre * genre + w.artist * artist + w.steer * steer + w.habit * habit + w.novelty * novelty + 0.12 * mood;
 
     // Explain the strongest signal.
     const signals: [string, number][] = [
@@ -107,6 +130,7 @@ export function getSimilar(seed: Track, ctx: FlowContext, limit = 20): Scored[] 
       ['like songs you added', w.steer * steer],
       ['you play this a lot', w.habit * habit],
       ['new for you', w.novelty * novelty * 0.8],
+      [`fits your ${(ctx.mood ?? '').toLowerCase()} mood`, 0.12 * mood],
     ];
     signals.sort((a, b) => b[1] - a[1]);
     out.push({ track: t, score, reason: signals[0][0] });

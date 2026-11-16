@@ -1,43 +1,72 @@
-// Playback engine. One <audio> element for local files.
-// Spotify and YouTube playback need accounts/keys that aren't set up yet, so those tracks run in
-// "preview mode": the timer advances so queue, stats and Smart Flow behave exactly as they will later.
+// Playback engine. Chooses a source per song following Settings › Playback order:
+//  - local:   your own file, via one <audio> element
+//  - spotify: Spotify Web Playback SDK (needs Spotify connected + Premium)
+//  - youtube: YouTube IFrame player in the visible YouTube panel (needs a match: API key search or a pasted link)
+//  - preview: nothing can play it yet, so a timer advances; queue, stats and Smart Flow still behave normally.
+// If a source fails for a song, the engine falls back to the next one for that song.
 import { useDrift } from '../store/useDrift';
 import { hasLocalFile, localFileUrl } from '../lib/localFiles';
+import { isConnected as spotifyConnected } from '../lib/spotify/auth';
+import { findVideoId, getCachedVideoId, hasApiKey } from '../lib/youtube/match';
+import * as sp from './spotifyPlayer';
+import * as yt from './youtubePlayer';
 import type { Source, Track } from '../types';
+
+export type PlaybackMode = 'local' | 'spotify' | 'youtube' | 'preview' | 'none';
 
 let audio: HTMLAudioElement | null = null;
 let timer: number | null = null;
 let loadedId: string | null = null;
 let lastTick = 0;
+let spotifyFailedFor: string | null = null;
+let ytFailedFor: string | null = null;
+let ytActive = false;
+let ytToken = 0;
 
-export type PlaybackMode = 'local' | 'preview' | 'none';
+function youtubePossible(t: Track): boolean {
+  if (ytFailedFor === t.id) return false;
+  const cached = getCachedVideoId(t.id);
+  if (cached === null) return false; // looked up before: no match
+  return t.sources.includes('youtube') || !!t.youtubeId || !!cached || hasApiKey();
+}
 
 export function playbackModeFor(t: Track | null): PlaybackMode {
   if (!t) return 'none';
-  const order = useDrift.getState().settings.sourceOrder;
-  const enabled = useDrift.getState().settings.enabledSources;
-  for (const src of order) {
-    if (!enabled[src] || !t.sources.includes(src)) continue;
-    if (src === 'local' && hasLocalFile(t.localFileId)) return 'local';
-    if (src === 'spotify' || src === 'youtube') return 'preview';
-  }
-  return t.sources.includes('local') && hasLocalFile(t.localFileId) ? 'local' : 'preview';
-}
-
-/** The source Drift will actually use for this track, following the user's playback order. */
-export function activeSource(t: Track | null): Source | null {
-  if (!t) return null;
   const { sourceOrder, enabledSources } = useDrift.getState().settings;
   for (const src of sourceOrder) {
-    if (!enabledSources[src] || !t.sources.includes(src)) continue;
-    if (src === 'local' && !hasLocalFile(t.localFileId)) continue;
-    return src;
+    if (!enabledSources[src]) continue;
+    if (src === 'local' && t.sources.includes('local') && hasLocalFile(t.localFileId)) return 'local';
+    if (src === 'spotify' && t.spotifyUri && spotifyConnected() && spotifyFailedFor !== t.id) return 'spotify';
+    if (src === 'youtube' && youtubePossible(t)) return 'youtube';
   }
+  return 'preview';
+}
+
+/** The source Drift will use for this track (for badges and the YouTube panel). */
+export function activeSource(t: Track | null): Source | null {
+  const mode = playbackModeFor(t);
+  if (!t || mode === 'none') return null;
+  if (mode !== 'preview') return mode;
   return t.sources.find((s) => s !== 'local') ?? t.sources[0] ?? null;
 }
 
 function stopTimer() {
   if (timer != null) { window.clearInterval(timer); timer = null; }
+}
+
+function startPreviewTimer() {
+  if (timer != null) return;
+  lastTick = performance.now();
+  timer = window.setInterval(() => {
+    const st = useDrift.getState();
+    const tr = st.currentId ? st.tracks[st.currentId] : null;
+    if (!tr) return;
+    const now = performance.now();
+    const pos = st.positionMs + (now - lastTick);
+    lastTick = now;
+    if (pos >= tr.durationMs) { stopTimer(); finishTrack(false); }
+    else st.setPosition(pos);
+  }, 250);
 }
 
 function finishTrack(skipped: boolean) {
@@ -46,53 +75,114 @@ function finishTrack(skipped: boolean) {
   s.next();
 }
 
+async function startYouTube(t: Track, startMs: number, autoplay: boolean) {
+  const token = ++ytToken;
+  const id = await findVideoId(t);
+  if (token !== ytToken) return; // song changed while searching
+  if (!id || !yt.isAttached()) {
+    ytActive = false;
+    if (!id) { ytFailedFor = t.id; reload(); }
+    else if (useDrift.getState().isPlaying) startPreviewTimer();
+    return;
+  }
+  ytActive = true;
+  stopTimer();
+  // Remember the match on the track so the YouTube badge shows.
+  const s = useDrift.getState();
+  const cur = s.tracks[t.id];
+  if (cur && (cur.youtubeId !== id || !cur.sources.includes('youtube'))) {
+    s.upsertTracks([{ ...cur, youtubeId: id, sources: cur.sources.includes('youtube') ? cur.sources : [...cur.sources, 'youtube'] }]);
+  }
+  yt.setVolume(useDrift.getState().volume);
+  await yt.loadVideo(id, startMs, autoplay);
+}
+
+let sync: () => void = () => {};
+/** Force the current song to be re-resolved (after a source fails). */
+function reload() { loadedId = null; sync(); }
+
 export function startEngine() {
   if (audio) return;
   audio = new Audio();
   audio.preload = 'auto';
   audio.addEventListener('timeupdate', () => {
-    if (!audio) return;
-    useDrift.getState().setPosition(audio.currentTime * 1000);
+    if (audio && playbackModeFor(currentTrack()) === 'local') useDrift.getState().setPosition(audio.currentTime * 1000);
   });
   audio.addEventListener('ended', () => finishTrack(false));
 
-  const sync = () => {
+  sp.onState((st) => {
     const s = useDrift.getState();
-    const t = s.currentId ? s.tracks[s.currentId] ?? null : null;
+    const t = currentTrack();
+    if (!t || playbackModeFor(t) !== 'spotify' || st.uri !== t.spotifyUri) return;
+    s.setPosition(st.positionMs);
+    if (st.ended) finishTrack(false);
+  });
+
+  yt.onState((u) => {
+    if (!ytActive) return;
+    const s = useDrift.getState();
+    s.setPosition(u.positionMs);
+    const t = currentTrack();
+    if (t && u.durationMs > 0 && Math.abs(t.durationMs - u.durationMs) > 2000) {
+      s.upsertTracks([{ ...t, durationMs: Math.round(u.durationMs) }]);
+    }
+    if (u.ended) { ytActive = false; finishTrack(false); }
+  });
+  yt.onError(() => {
+    const t = currentTrack();
+    ytActive = false;
+    if (t) { ytFailedFor = t.id; reload(); }
+  });
+  window.addEventListener('drift-yt-manual', ((e: CustomEvent<{ trackId: string }>) => {
+    const t = currentTrack();
+    if (t && t.id === e.detail.trackId) { ytFailedFor = null; reload(); }
+  }) as EventListener);
+
+  sync = () => {
+    const s = useDrift.getState();
+    const t = currentTrack();
     const mode = playbackModeFor(t);
     if (audio) audio.volume = s.volume;
+    void sp.setVolume(s.volume);
+    if (ytActive) yt.setVolume(s.volume);
 
     if (t && t.id !== loadedId) {
       loadedId = t.id;
       stopTimer();
+      ytActive = false; ytToken++; yt.stop();
+      if (mode !== 'spotify' && sp.loadedTrackUri()) void sp.pause();
       if (mode === 'local' && audio) {
         audio.src = localFileUrl(t.localFileId!) ?? '';
-        audio.currentTime = 0;
+        audio.currentTime = s.positionMs / 1000;
       } else if (audio) {
         audio.pause();
         audio.removeAttribute('src');
       }
+      if (mode === 'spotify' && s.isPlaying) {
+        sp.playUri(t.spotifyUri!, s.positionMs).catch(() => { spotifyFailedFor = t.id; reload(); });
+      }
+      if (mode === 'youtube') {
+        // The YouTube panel mounts on this render; wait a tick so it can attach its host element.
+        window.setTimeout(() => void startYouTube(t, s.positionMs, useDrift.getState().isPlaying), 0);
+      }
     }
-    if (!t) { audio?.pause(); stopTimer(); return; }
+    if (!t) { audio?.pause(); stopTimer(); void sp.pause(); yt.pause(); return; }
 
     if (mode === 'local' && audio) {
       if (s.isPlaying && audio.paused) void audio.play().catch(() => useDrift.setState({ isPlaying: false }));
       if (!s.isPlaying && !audio.paused) audio.pause();
+    } else if (mode === 'spotify') {
+      stopTimer();
+      if (s.isPlaying) {
+        if (sp.loadedTrackUri() !== t.spotifyUri) sp.playUri(t.spotifyUri!, s.positionMs).catch(() => { spotifyFailedFor = t.id; reload(); });
+        else void sp.resume();
+      } else void sp.pause();
+    } else if (mode === 'youtube' && ytActive) {
+      stopTimer();
+      if (s.isPlaying) yt.play(); else yt.pause();
     } else {
-      if (s.isPlaying && timer == null) {
-        lastTick = performance.now();
-        timer = window.setInterval(() => {
-          const st = useDrift.getState();
-          const tr = st.currentId ? st.tracks[st.currentId] : null;
-          if (!tr) return;
-          const now = performance.now();
-          const pos = st.positionMs + (now - lastTick);
-          lastTick = now;
-          if (pos >= tr.durationMs) { stopTimer(); finishTrack(false); }
-          else st.setPosition(pos);
-        }, 250);
-      }
-      if (!s.isPlaying) stopTimer();
+      // preview mode (also while a YouTube match is being looked up)
+      if (s.isPlaying) startPreviewTimer(); else stopTimer();
     }
   };
 
@@ -106,12 +196,20 @@ export function startEngine() {
   sync();
 }
 
-/** Seek that also moves the real audio element. */
+function currentTrack(): Track | null {
+  const s = useDrift.getState();
+  return s.currentId ? s.tracks[s.currentId] ?? null : null;
+}
+
+/** Seek that also moves whichever real player is active. */
 export function seekTo(ms: number) {
   const s = useDrift.getState();
   s.seek(ms);
-  const t = s.currentId ? s.tracks[s.currentId] : null;
-  if (audio && playbackModeFor(t ?? null) === 'local') audio.currentTime = ms / 1000;
+  const t = currentTrack();
+  const mode = playbackModeFor(t);
+  if (audio && mode === 'local') audio.currentTime = ms / 1000;
+  if (mode === 'spotify') void sp.seek(ms);
+  if (mode === 'youtube' && ytActive) yt.seek(ms);
 }
 
 /** User pressed Next: counts as a skip if it's early in the song. */

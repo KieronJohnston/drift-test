@@ -1,0 +1,221 @@
+// Spotify Web Playback SDK: turns this browser tab into a Spotify device called "Drift".
+// Requires Spotify Premium and the `streaming` scope.
+import { getAccessToken } from '../lib/spotify/auth';
+
+// ---- minimal SDK typings ----
+declare global {
+  interface Window {
+    onSpotifyWebPlaybackSDKReady?: () => void;
+    Spotify?: { Player: new (opts: SpotifyPlayerOptions) => SpotifySdkPlayer };
+  }
+}
+interface SpotifyPlayerOptions {
+  name: string;
+  getOAuthToken: (cb: (token: string) => void) => void;
+  volume?: number;
+}
+interface SdkTrack { uri: string; id: string | null; name: string; duration_ms: number }
+interface SdkState {
+  paused: boolean;
+  position: number;
+  duration: number;
+  track_window: { current_track: SdkTrack | null; previous_tracks: SdkTrack[]; next_tracks: SdkTrack[] };
+}
+type SdkError = { message: string };
+interface SpotifySdkPlayer {
+  connect(): Promise<boolean>;
+  disconnect(): void;
+  addListener(event: 'ready' | 'not_ready', cb: (d: { device_id: string }) => void): boolean;
+  addListener(event: 'player_state_changed', cb: (s: SdkState | null) => void): boolean;
+  addListener(event: 'initialization_error' | 'authentication_error' | 'account_error' | 'playback_error' | 'autoplay_failed', cb: (e: SdkError) => void): boolean;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  seek(ms: number): Promise<void>;
+  setVolume(v: number): Promise<void>;
+  getCurrentState(): Promise<SdkState | null>;
+  activateElement?(): Promise<void>;
+}
+
+export interface SpotifyPlaybackState {
+  positionMs: number;
+  durationMs: number;
+  paused: boolean;
+  uri: string | null;
+  /** True once when the loaded song finishes. */
+  ended: boolean;
+}
+
+export type SpotifyPlayerErrorKind = 'account' | 'authentication' | 'initialization' | 'playback' | 'autoplay' | 'api';
+export interface SpotifyPlayerError { kind: SpotifyPlayerErrorKind; message: string }
+
+let player: SpotifySdkPlayer | null = null;
+let deviceId: string | null = null;
+let readyPromise: Promise<string> | null = null;
+let currentVolume = 0.7;
+let loadedUri: string | null = null;
+let hasStartedLoaded = false;
+let endedFired = false;
+let pollTimer: number | null = null;
+let lastState: SpotifyPlaybackState | null = null;
+
+export let lastError: SpotifyPlayerError | null = null;
+
+const stateListeners = new Set<(s: SpotifyPlaybackState) => void>();
+const errorListeners = new Set<(e: SpotifyPlayerError) => void>();
+
+function setError(kind: SpotifyPlayerErrorKind, message: string) {
+  const friendly: Record<SpotifyPlayerErrorKind, string> = {
+    account: 'Spotify playback needs a Premium account.',
+    authentication: 'Spotify sign-in expired. Please connect again.',
+    initialization: 'This browser could not start Spotify playback (try Chrome, Edge or Firefox, and allow protected content/DRM).',
+    playback: 'Spotify could not play this song.',
+    autoplay: 'The browser blocked autoplay. Press play to start.',
+    api: message,
+  };
+  lastError = { kind, message: kind === 'api' ? message : `${friendly[kind]}${message ? ` (${message})` : ''}` };
+  errorListeners.forEach((l) => l(lastError!));
+}
+
+export function onError(cb: (e: SpotifyPlayerError) => void): () => void {
+  errorListeners.add(cb);
+  return () => { errorListeners.delete(cb); };
+}
+
+export function onState(cb: (s: SpotifyPlaybackState) => void): () => void {
+  stateListeners.add(cb);
+  if (lastState) cb(lastState);
+  return () => { stateListeners.delete(cb); };
+}
+
+function emitState(s: SpotifyPlaybackState) {
+  lastState = s;
+  stateListeners.forEach((l) => l(s));
+}
+
+function loadSdkScript(): Promise<void> {
+  if (window.Spotify?.Player) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const prev = window.onSpotifyWebPlaybackSDKReady;
+    window.onSpotifyWebPlaybackSDKReady = () => { prev?.(); resolve(); };
+    if (!document.querySelector('script[data-spotify-sdk]')) {
+      const s = document.createElement('script');
+      s.src = 'https://sdk.scdn.co/spotify-player.js';
+      s.async = true;
+      s.dataset.spotifySdk = 'true';
+      s.onerror = () => reject(new Error('Could not load the Spotify player script (blocked by the network or an ad blocker?).'));
+      document.head.appendChild(s);
+    }
+  });
+}
+
+function handleSdkState(s: SdkState | null) {
+  if (!s) return;
+  const uri = s.track_window.current_track?.uri ?? null;
+  let ended = false;
+  if (loadedUri && uri === loadedUri) {
+    if (s.position > 0 || !s.paused) hasStartedLoaded = true;
+    // Song finished: Spotify resets to position 0 and pauses, or the previous_tracks list now contains it.
+    const inPrevious = s.track_window.previous_tracks.some((t) => t.uri === loadedUri);
+    if (hasStartedLoaded && !endedFired && s.paused && (s.position === 0 || inPrevious)) ended = true;
+  } else if (loadedUri && hasStartedLoaded && uri !== loadedUri && !endedFired) {
+    // Spotify moved on to something else on its own (autoplay): treat our song as finished.
+    ended = true;
+  }
+  if (ended) endedFired = true;
+  emitState({ positionMs: s.position, durationMs: s.duration, paused: s.paused, uri, ended });
+}
+
+function startPolling() {
+  if (pollTimer != null) return;
+  // The SDK only reports on changes; poll so the progress bar moves smoothly.
+  pollTimer = window.setInterval(async () => {
+    if (!player || !lastState || lastState.paused) return;
+    const s = await player.getCurrentState().catch(() => null);
+    if (s) handleSdkState(s);
+  }, 500);
+}
+
+/** Load the SDK, connect, and resolve with this tab's Spotify device id. */
+export function ensureReady(): Promise<string> {
+  if (deviceId) return Promise.resolve(deviceId);
+  if (readyPromise) return readyPromise;
+  readyPromise = (async () => {
+    await loadSdkScript();
+    const Player = window.Spotify?.Player;
+    if (!Player) throw new Error('Spotify player failed to load.');
+    player = new Player({
+      name: 'Drift',
+      getOAuthToken: (cb) => { getAccessToken().then(cb).catch(() => setError('authentication', '')); },
+      volume: currentVolume,
+    });
+    const p = player;
+    const id = await new Promise<string>((resolve, reject) => {
+      const timeout = window.setTimeout(() => reject(new Error('Spotify player took too long to start.')), 15000);
+      p.addListener('ready', ({ device_id }) => { window.clearTimeout(timeout); deviceId = device_id; resolve(device_id); });
+      p.addListener('not_ready', () => { deviceId = null; });
+      p.addListener('initialization_error', (e) => { window.clearTimeout(timeout); setError('initialization', e.message); reject(new Error(e.message)); });
+      p.addListener('authentication_error', (e) => { window.clearTimeout(timeout); setError('authentication', e.message); reject(new Error(e.message)); });
+      p.addListener('account_error', (e) => { window.clearTimeout(timeout); setError('account', e.message); reject(new Error(e.message)); });
+      p.addListener('playback_error', (e) => setError('playback', e.message));
+      p.addListener('autoplay_failed', () => setError('autoplay', ''));
+      p.addListener('player_state_changed', handleSdkState);
+      p.connect().then((ok) => { if (!ok) { window.clearTimeout(timeout); reject(new Error('Spotify player could not connect.')); } });
+    });
+    startPolling();
+    return id;
+  })();
+  readyPromise.catch(() => { readyPromise = null; });
+  return readyPromise;
+}
+
+export function isReady(): boolean { return !!deviceId; }
+
+async function api(path: string, init: RequestInit): Promise<void> {
+  const token = await getAccessToken();
+  const res = await fetch(`https://api.spotify.com/v1${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  });
+  if (!res.ok && res.status !== 204 && res.status !== 202) {
+    let msg = `HTTP ${res.status}`;
+    try { const b = await res.json() as { error?: { message?: string; reason?: string } }; msg = b.error?.message ?? msg; } catch { /* ignore */ }
+    if (res.status === 403) setError('account', msg);
+    else setError('api', `Spotify could not start playback: ${msg}`);
+    throw new Error(msg);
+  }
+}
+
+/** Start a song on the Drift device. */
+export async function playUri(uri: string, positionMs = 0): Promise<void> {
+  const id = await ensureReady();
+  loadedUri = uri;
+  hasStartedLoaded = false;
+  endedFired = false;
+  // Browsers need a user gesture before audio; the SDK provides activateElement for that.
+  await player?.activateElement?.().catch(() => undefined);
+  await api(`/me/player/play?device_id=${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ uris: [uri], position_ms: Math.max(0, Math.floor(positionMs)) }),
+  });
+}
+
+export async function pause(): Promise<void> { await player?.pause().catch(() => undefined); }
+export async function resume(): Promise<void> { await player?.resume().catch(() => undefined); }
+export async function seek(ms: number): Promise<void> { await player?.seek(Math.max(0, Math.floor(ms))).catch(() => undefined); }
+export async function setVolume(v: number): Promise<void> {
+  currentVolume = Math.max(0, Math.min(1, v));
+  await player?.setVolume(currentVolume).catch(() => undefined);
+}
+
+/** The URI Drift last asked Spotify to play. */
+export function loadedTrackUri(): string | null { return loadedUri; }
+
+export function disconnectPlayer(): void {
+  if (pollTimer != null) { window.clearInterval(pollTimer); pollTimer = null; }
+  player?.disconnect();
+  player = null;
+  deviceId = null;
+  readyPromise = null;
+  loadedUri = null;
+  lastState = null;
+}

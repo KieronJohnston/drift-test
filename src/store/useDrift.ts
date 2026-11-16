@@ -34,6 +34,7 @@ export const defaultSettings: Settings = {
   hideExplicit: false,
   countPlayAfterSec: 30,
   hasOnboarded: false,
+  startMood: null,
 };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -76,6 +77,8 @@ export interface DriftState {
   addToPlaylist: (playlistId: string, trackId: string) => void;
   removeFromPlaylist: (playlistId: string, trackId: string) => void;
   togglePin: (playlistId: string) => void;
+  /** Add or update playlists by id (used by Spotify sync); keeps the user's pin. */
+  upsertPlaylists: (lists: Playlist[]) => void;
   // player actions
   playTrack: (trackId: string, opts?: { playlistId?: string; queue?: QueueItem[]; reason?: string }) => void;
   playPlaylist: (playlistId: string, opts?: { shuffle?: boolean }) => void;
@@ -180,6 +183,14 @@ export const useDrift = create<DriftState>()(
         }
       },
       removeFromPlaylist: (playlistId, trackId) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === playlistId ? { ...p, trackIds: p.trackIds.filter((t) => t !== trackId), updatedAt: nowIso() } : p)) })),
+      upsertPlaylists: (lists) => set((s) => {
+        const byId = new Map(s.playlists.map((p) => [p.id, p]));
+        for (const p of lists) {
+          const prev = byId.get(p.id);
+          byId.set(p.id, prev ? { ...prev, name: p.name, description: p.description, trackIds: p.trackIds, updatedAt: p.updatedAt } : p);
+        }
+        return { playlists: Array.from(byId.values()) };
+      }),
       togglePin: (playlistId) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === playlistId ? { ...p, pinned: !p.pinned } : p)) })),
 
       playTrack: (trackId, opts) => {
@@ -269,6 +280,7 @@ export const useDrift = create<DriftState>()(
           tracks: st.tracks, plays: st.plays, playlists: st.playlists, mode: st.settings.flowMode,
           playlistsSteer: st.settings.playlistsSteer, hideExplicit: st.settings.hideExplicit,
           allowYoutubeOnly: st.settings.allowYoutubeOnly, exclude,
+          mood: st.settings.startMood,
         }, 8 - flowCount);
         set({ queue: [...st.queue, ...items] });
       },
@@ -294,6 +306,10 @@ export const useDrift = create<DriftState>()(
     {
       name: 'drift-store-v1',
       storage: createJSONStorage(() => idbStorage),
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<DriftState>;
+        return { ...current, ...p, settings: { ...defaultSettings, ...(p.settings ?? {}) } };
+      },
       partialize: (s) => ({
         tracks: s.tracks, playlists: s.playlists, plays: s.plays, usingSample: s.usingSample,
         volume: s.volume, shuffle: s.shuffle, repeat: s.repeat, navCollapsed: s.navCollapsed,

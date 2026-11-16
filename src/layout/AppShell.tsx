@@ -1,10 +1,12 @@
 // App frame: collapsible sidebar, page content, right Now Playing panel, bottom player bar.
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useDrift, useCurrentTrack } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { Cover, SourceBadge, TrackCover, formatMs, AddToPlaylist } from '../components/ui';
 import { seekTo, skipNext, playbackModeFor, activeSource } from '../player/engine';
+import { YouTubePanel } from '../components/YouTubePanel';
+import * as spotifyPlayer from '../player/spotifyPlayer';
 
 const NAV = [
   { to: '/', label: 'Home', icon: 'home', end: true },
@@ -111,7 +113,14 @@ function NowPlayingPanel() {
   );
 }
 
+function useSpotifyError(): string | null {
+  const [err, setErr] = useState<string | null>(spotifyPlayer.lastError?.message ?? null);
+  useEffect(() => spotifyPlayer.onError((e) => setErr(e.message)), []);
+  return err;
+}
+
 function PlayerBar() {
+  const spotifyErr = useSpotifyError();
   const t = useCurrentTrack();
   const s = useDrift();
   const collapsed = s.navCollapsed;
@@ -149,6 +158,7 @@ function PlayerBar() {
             <span>-{formatMs(Math.max(0, dur - s.positionMs))}</span>
           </div>
           {t && mode === 'preview' && <div className="faint" style={{ fontSize: 10 }}>Preview mode: {activeSource(t) === 'youtube' ? 'YouTube' : 'Spotify'} playback turns on once connected</div>}
+          {t && mode === 'spotify' && spotifyErr && <div style={{ fontSize: 10, color: 'var(--danger)' }}>{spotifyErr}</div>}
         </div>
         <div className="row" style={{ gap: 8 }}>
           <button type="button" className={`icon-btn ${s.panelOpen ? 'on' : ''}`} onClick={() => s.setPanelOpen(!s.panelOpen)} aria-label="Now Playing panel" aria-pressed={s.panelOpen} title="Now Playing panel"><Icon name="panel" /></button>
@@ -200,6 +210,7 @@ export function AppShell() {
         {panelOpen && <NowPlayingPanel />}
       </div>
       <PlayerBar />
+      <YouTubePanel />
     </div>
   );
 }

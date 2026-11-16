@@ -31,7 +31,7 @@ export default function WelcomePage() {
   const [mood, setMood] = useState<string | null>(null);
 
   const finish = (to = '/') => {
-    setSettings({ hasOnboarded: true });
+    setSettings({ hasOnboarded: true, startMood: mood && mood !== 'Surprise me' ? mood : null });
     navigate(to, { replace: true });
   };
 

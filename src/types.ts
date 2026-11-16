@@ -91,6 +91,8 @@ export interface Settings {
   hideExplicit: boolean;
   countPlayAfterSec: number;
   hasOnboarded: boolean;
+  /** Mood picked on the welcome screen. Only nudges Smart Flow once a song is playing; never starts playback. */
+  startMood: string | null;
 }
 
 export interface QueueItem {

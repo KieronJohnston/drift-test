@@ -10,6 +10,7 @@ const ImportPage = lazy(() => import('./pages/Import'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
 const NowPlayingPage = lazy(() => import('./pages/NowPlaying'));
 const WelcomePage = lazy(() => import('./pages/Welcome'));
+const SpotifyCallbackPage = lazy(() => import('./pages/SpotifyCallback'));
 
 export default function App() {
   useThemeSync();
@@ -18,6 +19,7 @@ export default function App() {
       <Suspense fallback={<div className="page muted">Loading…</div>}>
       <Routes>
         <Route path="/welcome" element={<WelcomePage />} />
+        <Route path="/callback" element={<SpotifyCallbackPage />} />
         <Route path="/now-playing" element={<NowPlayingPage />} />
         <Route element={<AppShell />}>
           <Route path="/" element={<HomePage />} />
