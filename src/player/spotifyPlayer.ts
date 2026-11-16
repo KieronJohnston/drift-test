@@ -187,12 +187,13 @@ async function api(path: string, init: RequestInit): Promise<void> {
 
 /** Start a song on the Drift device. */
 export async function playUri(uri: string, positionMs = 0): Promise<void> {
+  // Browsers only allow audio straight after a click. activateElement must run synchronously,
+  // before any await, or Chrome treats the playback as autoplay and keeps it silent.
+  unlockAudio();
   const id = await ensureReady();
   loadedUri = uri;
   hasStartedLoaded = false;
   endedFired = false;
-  // Browsers need a user gesture before audio; the SDK provides activateElement for that.
-  await player?.activateElement?.().catch(() => undefined);
   await api(`/me/player/play?device_id=${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify({ uris: [uri], position_ms: Math.max(0, Math.floor(positionMs)) }),
@@ -205,6 +206,14 @@ export async function seek(ms: number): Promise<void> { await player?.seek(Math.
 export async function setVolume(v: number): Promise<void> {
   currentVolume = Math.max(0, Math.min(1, v));
   await player?.setVolume(currentVolume).catch(() => undefined);
+}
+
+let unlocked = false;
+/** Call from inside a user gesture (click/key). Safe to call repeatedly. */
+export function unlockAudio(): void {
+  if (unlocked || !player?.activateElement) return;
+  unlocked = true;
+  player.activateElement().catch(() => { unlocked = false; });
 }
 
 /** The URI Drift last asked Spotify to play. */

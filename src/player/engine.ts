@@ -138,6 +138,13 @@ export function startEngine() {
     if (t && t.id === e.detail.trackId) { ytFailedFor = null; reload(); }
   }) as EventListener);
 
+  // Load Spotify's player as soon as the app opens (not on the first click), and unlock audio on
+  // the user's first click or key press so playback isn't blocked as autoplay.
+  if (spotifyConnected()) void sp.ensureReady().catch(() => undefined);
+  const unlock = () => { sp.unlockAudio(); };
+  window.addEventListener('pointerdown', unlock, { capture: true });
+  window.addEventListener('keydown', unlock, { capture: true });
+
   sync = () => {
     const s = useDrift.getState();
     const t = currentTrack();
