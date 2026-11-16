@@ -1,5 +1,5 @@
 // Import & Connect (chosen design B1 "Steps"). Everything here is optional.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { SourceBadge, formatCount } from '../components/ui';
@@ -11,7 +11,7 @@ import type { Source } from '../types';
 import { useSearchParams } from 'react-router-dom';
 import { useSpotifyAuth, login, logout, isOnLocalhost } from '../lib/spotify/auth';
 import { syncFromSpotify, type SyncProgress } from '../lib/spotify/sync';
-import { disconnectPlayer } from '../player/spotifyPlayer';
+import { disconnectPlayer, diagnose as diagnosePlayback, getStatus as getPlayerStatus, onStatus as onPlayerStatus, type PlayerStatus } from '../player/spotifyPlayer';
 
 const SOURCE_NAME: Record<Source, string> = { spotify: 'Spotify', local: 'Local files', youtube: 'YouTube' };
 const SOURCE_NOTE: Record<Source, string> = {
@@ -45,6 +45,32 @@ const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(
 /* ---------- Step 1: accounts ---------- */
 function StatusDot({ on }: { on: boolean }) {
   return <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: on ? 'var(--accent)' : 'var(--border-strong)' }} />;
+}
+
+const STATUS_TEXT: Record<PlayerStatus, string> = {
+  idle: 'Player not started yet', 'loading-script': 'Loading Spotify player…', connecting: 'Connecting to Spotify…', ready: 'Player ready: "Drift" is a Spotify device', error: 'Player failed to start',
+};
+
+function PlaybackCheck() {
+  const [st, setSt] = useState<PlayerStatus>(getPlayerStatus());
+  const [log, setLog] = useState<string[]>([]);
+  const [running, setRunning] = useState(false);
+  useEffect(() => onPlayerStatus(setSt), []);
+  return (
+    <div style={{ marginTop: 10, fontSize: 12 }}>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <span className="row muted" style={{ gap: 6 }}><StatusDot on={st === 'ready'} /> {STATUS_TEXT[st]}</span>
+        <button type="button" className="pill sm" disabled={running} onClick={async () => { setRunning(true); setLog(await diagnosePlayback()); setRunning(false); }}>
+          {running ? 'Testing…' : 'Test playback'}
+        </button>
+      </div>
+      {log.length > 0 && (
+        <ol style={{ margin: '8px 0 0', paddingLeft: 18, lineHeight: 1.6 }} className="muted" aria-live="polite">
+          {log.map((l, i) => <li key={i} style={{ color: l.startsWith('Stopped') ? 'var(--danger)' : undefined }}>{l}</li>)}
+        </ol>
+      )}
+    </div>
+  );
 }
 
 function SpotifyRow() {
@@ -89,6 +115,7 @@ function SpotifyRow() {
           {auth.connected && auth.profile?.product && auth.profile.product !== 'premium' && <> Playback needs Premium; your library still syncs.</>}
         </div>
         {msg && <div className="muted" role="status" style={{ fontSize: 12, marginTop: 6 }}>{msg}</div>}
+        {auth.connected && <PlaybackCheck />}
       </div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
         {!auth.configured ? (

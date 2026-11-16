@@ -60,6 +60,15 @@ let lastState: SpotifyPlaybackState | null = null;
 
 export let lastError: SpotifyPlayerError | null = null;
 
+/** Human-readable player status for the diagnostics row on Import & Connect. */
+export type PlayerStatus = 'idle' | 'loading-script' | 'connecting' | 'ready' | 'error';
+let status: PlayerStatus = 'idle';
+const statusListeners = new Set<(s: PlayerStatus) => void>();
+function setStatus(s: PlayerStatus) { status = s; statusListeners.forEach((l) => l(s)); }
+export function getStatus(): PlayerStatus { return status; }
+export function onStatus(cb: (s: PlayerStatus) => void): () => void { statusListeners.add(cb); return () => { statusListeners.delete(cb); }; }
+let transferredTo: string | null = null;
+
 const stateListeners = new Set<(s: SpotifyPlaybackState) => void>();
 const errorListeners = new Set<(e: SpotifyPlayerError) => void>();
 
@@ -140,7 +149,9 @@ export function ensureReady(): Promise<string> {
   if (deviceId) return Promise.resolve(deviceId);
   if (readyPromise) return readyPromise;
   readyPromise = (async () => {
+    setStatus('loading-script');
     await loadSdkScript();
+    setStatus('connecting');
     const Player = window.Spotify?.Player;
     if (!Player) throw new Error('Spotify player failed to load.');
     player = new Player({
@@ -162,9 +173,15 @@ export function ensureReady(): Promise<string> {
       p.connect().then((ok) => { if (!ok) { window.clearTimeout(timeout); reject(new Error('Spotify player could not connect.')); } });
     });
     startPolling();
+    setStatus('ready');
     return id;
   })();
-  readyPromise.catch(() => { readyPromise = null; });
+  readyPromise.catch((e: unknown) => {
+    readyPromise = null;
+    setStatus('error');
+    // Surface failures that don't come through an SDK error event (script blocked, timeout, connect refused).
+    if (!lastError || lastError.kind === 'api' || lastError.kind === 'playback') setError('initialization', e instanceof Error ? e.message : String(e));
+  });
   return readyPromise;
 }
 
@@ -194,14 +211,48 @@ export async function playUri(uri: string, positionMs = 0): Promise<void> {
   loadedUri = uri;
   hasStartedLoaded = false;
   endedFired = false;
-  await api(`/me/player/play?device_id=${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ uris: [uri], position_ms: Math.max(0, Math.floor(positionMs)) }),
-  });
+  // Spotify often won't play on a brand-new web device until playback is transferred to it.
+  if (transferredTo !== id) {
+    await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [id], play: false }) }).catch(() => undefined);
+    transferredTo = id;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  const body = JSON.stringify({ uris: [uri], position_ms: Math.max(0, Math.floor(positionMs)) });
+  try {
+    await api(`/me/player/play?device_id=${encodeURIComponent(id)}`, { method: 'PUT', body });
+  } catch (e) {
+    // The device can take a moment to register with Spotify: wait and try once more.
+    await new Promise((r) => setTimeout(r, 1200));
+    await api(`/me/player/play?device_id=${encodeURIComponent(id)}`, { method: 'PUT', body }).catch(() => { throw e; });
+  }
+  if (lastError?.kind === 'playback' || lastError?.kind === 'api') lastError = null;
 }
 
 export async function pause(): Promise<void> { await player?.pause().catch(() => undefined); }
-export async function resume(): Promise<void> { await player?.resume().catch(() => undefined); }
+export async function resume(): Promise<void> {
+  // Resuming with nothing loaded makes the SDK throw "no list was loaded": start the song instead.
+  if (loadedUri && (!lastState || lastState.uri !== loadedUri)) { await playUri(loadedUri).catch(() => undefined); return; }
+  await player?.resume().catch(() => undefined);
+}
+
+/** Step-by-step check for the "Test playback" button. Returns a log of what happened. */
+export async function diagnose(): Promise<string[]> {
+  const log: string[] = [];
+  try {
+    log.push('Loading Spotify player…');
+    unlockAudio();
+    const id = await ensureReady();
+    log.push(`Player ready. Device "Drift" registered (${id.slice(0, 8)}…).`);
+    await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [id], play: false }) });
+    transferredTo = id;
+    log.push('Playback moved to Drift. It should now show in your Spotify devices list.');
+    const st = await player?.getCurrentState().catch(() => null);
+    log.push(st ? 'Spotify is talking to Drift. Try playing a song now.' : 'Connected. Spotify reports nothing loaded yet, which is fine; play a song.');
+  } catch (e) {
+    log.push(`Stopped: ${lastError?.message ?? (e instanceof Error ? e.message : String(e))}`);
+  }
+  return log;
+}
 export async function seek(ms: number): Promise<void> { await player?.seek(Math.max(0, Math.floor(ms))).catch(() => undefined); }
 export async function setVolume(v: number): Promise<void> {
   currentVolume = Math.max(0, Math.min(1, v));

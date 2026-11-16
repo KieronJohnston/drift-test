@@ -153,8 +153,10 @@ export function startEngine() {
     void sp.setVolume(s.volume);
     if (ytActive) yt.setVolume(s.volume);
 
+    let justLoaded = false;
     if (t && t.id !== loadedId) {
       loadedId = t.id;
+      justLoaded = true;
       stopTimer();
       ytActive = false; ytToken++; yt.stop();
       if (mode !== 'spotify' && sp.loadedTrackUri()) void sp.pause();
@@ -180,6 +182,7 @@ export function startEngine() {
       if (!s.isPlaying && !audio.paused) audio.pause();
     } else if (mode === 'spotify') {
       stopTimer();
+      if (justLoaded) return; // playUri was just called above; don't also resume/replay
       if (s.isPlaying) {
         if (sp.loadedTrackUri() !== t.spotifyUri) sp.playUri(t.spotifyUri!, s.positionMs).catch(() => { spotifyFailedFor = t.id; reload(); });
         else void sp.resume();
