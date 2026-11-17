@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
+import { Slider } from '../components/ui';
 import type { AccentName, FlowMode, Settings, Source } from '../types';
 
 type SectionId = 'account' | 'playback' | 'smartflow' | 'stats' | 'appearance' | 'testers' | 'data';
@@ -97,7 +98,7 @@ function PlaybackSection({ s, set }: { s: Settings; set: (p: Partial<Settings>) 
       </Row>
       <Toggle id="set-shuffle" label="Shuffle by default" help="Start playlists shuffled." checked={s.shuffleDefault} onChange={(v) => set({ shuffleDefault: v })} />
       <Row label="Crossfade" htmlFor="set-xfade" help="Blend the end of one song into the next.">
-        <input id="set-xfade" type="range" min={0} max={12} step={1} value={s.crossfadeSec} onChange={(e) => set({ crossfadeSec: Number(e.target.value) })} style={{ width: 160 }} />
+        <Slider id="set-xfade" min={0} max={12} step={1} value={s.crossfadeSec} onChange={(v) => set({ crossfadeSec: v })} style={{ width: 160 }} />
         <span style={{ width: 32, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{s.crossfadeSec}s</span>
       </Row>
       <Toggle id="set-gapless" label="Gapless playback" help="No silence between songs on albums." checked={s.gapless} onChange={(v) => set({ gapless: v })} />

@@ -3,7 +3,7 @@ import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-do
 import { useEffect, useState } from 'react';
 import { useDrift, useCurrentTrack } from '../store/useDrift';
 import { Icon } from '../components/Icon';
-import { Cover, SourceBadge, TrackCover, formatMs, AddToPlaylist } from '../components/ui';
+import { Cover, SourceBadge, TrackCover, formatMs, AddToPlaylist, Slider } from '../components/ui';
 import { seekTo, skipNext, playbackModeFor, activeSource } from '../player/engine';
 import { YouTubePanel } from '../components/YouTubePanel';
 import { useLyrics, currentLineIndex } from '../lib/lyrics';
@@ -154,7 +154,6 @@ function PlayerBar() {
   const collapsed = s.navCollapsed;
   const mode = playbackModeFor(t);
   const dur = t?.durationMs ?? 0;
-  const pct = dur ? Math.min(100, (s.positionMs / dur) * 100) : 0;
   return (
     <footer aria-label="Player" style={{ display: 'flex', borderTop: '1px solid var(--hairline)', minHeight: 76 }}>
       <div style={{ width: collapsed ? 'var(--sidebar-w-collapsed)' : 'var(--sidebar-w)', flex: 'none', borderRight: '1px solid var(--hairline)', padding: collapsed ? '14px 0' : '14px 20px', display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'flex-start', gap: 10, minWidth: 0, transition: 'width 180ms ease' }}>
@@ -181,8 +180,7 @@ function PlayerBar() {
           </div>
           <div style={{ width: '100%', maxWidth: 560, display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
             <span style={{ color: 'var(--text)' }}>{formatMs(s.positionMs)}</span>
-            <input type="range" min={0} max={Math.max(1, dur)} value={Math.min(s.positionMs, dur)} onChange={(e) => seekTo(Number(e.target.value))} aria-label="Song position" disabled={!t}
-              style={{ flex: 1, background: `linear-gradient(to right, var(--accent) ${pct}%, var(--track) ${pct}%)` }} className="seek" />
+            <Slider min={0} max={Math.max(1, dur)} value={Math.min(s.positionMs, dur)} onChange={seekTo} aria-label="Song position" disabled={!t} style={{ flex: 1 }} />
             <span>-{formatMs(Math.max(0, dur - s.positionMs))}</span>
           </div>
           {t && mode === 'preview' && <div className="faint" style={{ fontSize: 10 }}>Preview mode: {activeSource(t) === 'youtube' ? 'YouTube' : 'Spotify'} playback turns on once connected</div>}
@@ -191,7 +189,7 @@ function PlayerBar() {
         <div className="row" style={{ gap: 8 }}>
           <button type="button" className={`icon-btn ${s.panelOpen ? 'on' : ''}`} onClick={() => s.setPanelOpen(!s.panelOpen)} aria-label="Now Playing panel" aria-pressed={s.panelOpen} title="Now Playing panel"><Icon name="panel" /></button>
           <Icon name="volume" className="muted" />
-          <input type="range" min={0} max={1} step={0.01} value={s.volume} onChange={(e) => s.setVolume(Number(e.target.value))} aria-label="Volume" style={{ width: 100 }} />
+          <Slider min={0} max={1} step={0.01} value={s.volume} onChange={s.setVolume} aria-label="Volume" style={{ width: 100 }} />
         </div>
       </div>
     </footer>

@@ -5,6 +5,7 @@ import { useDrift } from '../store/useDrift';
 import type { Playlist, Track } from '../types';
 import { Icon } from '../components/Icon';
 import { AddToPlaylist, Cover, EmptyState, SourceBadge, TrackCover, formatMs } from '../components/ui';
+import { promptText } from '../components/Dialog';
 
 type Tab = 'playlists' | 'artists' | 'albums' | 'songs' | 'local';
 type Sort = 'recent' | 'az' | 'played';
@@ -132,8 +133,8 @@ export default function LibraryPage() {
   const activeId = selectedId && items.some((i) => i.id === selectedId) ? selectedId : items[0]?.id ?? null;
   const libraryEmpty = tracks.length === 0 && playlists.every((p) => p.trackIds.length === 0);
 
-  const newPlaylist = () => {
-    const name = window.prompt('Name your playlist');
+  const newPlaylist = async () => {
+    const name = await promptText({ title: 'New playlist', label: 'Playlist name', placeholder: 'e.g. Late nights', confirmText: 'Create' });
     if (!name?.trim()) return;
     const id = createPlaylist(name.trim());
     select('playlists', id);

@@ -51,7 +51,8 @@ export interface SpotifyPlayerError { kind: SpotifyPlayerErrorKind; message: str
 let player: SpotifySdkPlayer | null = null;
 let deviceId: string | null = null;
 let readyPromise: Promise<string> | null = null;
-let currentVolume = 0.7;
+// Output gain (already passed through perceptualGain by the engine). Default = slider at 70%.
+let currentVolume = 0.0631;
 let loadedUri: string | null = null;
 let hasStartedLoaded = false;
 let endedFired = false;

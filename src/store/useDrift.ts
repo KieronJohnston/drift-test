@@ -82,7 +82,8 @@ export interface DriftState {
   /** Add or update playlists by id (used by Spotify sync); keeps the user's pin. */
   upsertPlaylists: (lists: Playlist[]) => void;
   // player actions
-  playTrack: (trackId: string, opts?: { playlistId?: string; queue?: QueueItem[]; reason?: string; keepMood?: boolean }) => void;
+  /** `advancing` = called by next() (keep the queue as is); otherwise a click on a playlist song rebuilds the playlist part of Up next honouring shuffle. */
+  playTrack: (trackId: string, opts?: { playlistId?: string; queue?: QueueItem[]; reason?: string; keepMood?: boolean; advancing?: boolean }) => void;
   /** Switch straight to a song that fits `mood` and rebuild Up next around it. Returns false if no songs have sound data yet. */
   startMoodFlow: (mood: string) => boolean;
   playPlaylist: (playlistId: string, opts?: { shuffle?: boolean }) => void;
@@ -201,6 +202,16 @@ export const useDrift = create<DriftState>()(
       playTrack: (trackId, opts) => {
         const st = get();
         const prevId = st.currentId;
+        let queue = opts?.queue ?? st.queue.filter((q) => q.trackId !== trackId);
+        // Clicking a song inside a playlist: with shuffle on, the rest of the playlist follows in a fresh
+        // shuffled order (shuffle stays on). With shuffle off, the caller's order (songs after the click) is kept.
+        if (opts?.playlistId && !opts.advancing && st.shuffle) {
+          const pl = st.playlists.find((p) => p.id === opts.playlistId);
+          if (pl) {
+            const rest = shuffled(pl.trackIds.filter((id) => id !== trackId && st.tracks[id]));
+            queue = rest.map((id) => ({ trackId: id, reason: 'in your playlist', from: 'playlist' as const }));
+          }
+        }
         set({
           currentId: trackId,
           isPlaying: true,
@@ -209,7 +220,7 @@ export const useDrift = create<DriftState>()(
           currentReason: opts?.reason ?? null,
           flowMood: opts?.keepMood ? st.flowMood : null,
           history: prevId ? [...st.history, prevId].slice(-200) : st.history,
-          queue: opts?.queue ?? st.queue.filter((q) => q.trackId !== trackId),
+          queue,
         });
         get().refillFlow();
       },
@@ -234,7 +245,7 @@ export const useDrift = create<DriftState>()(
         const order = doShuffle ? shuffled(pl.trackIds) : pl.trackIds.slice();
         const [first, ...rest] = order;
         set({ shuffle: doShuffle });
-        get().playTrack(first, { playlistId, queue: rest.map((id) => ({ trackId: id, reason: 'in your playlist', from: 'playlist' as const })) });
+        get().playTrack(first, { playlistId, queue: rest.map((id) => ({ trackId: id, reason: 'in your playlist', from: 'playlist' as const })), advancing: true });
       },
 
       togglePlay: () => set((s) => ({ isPlaying: s.currentId ? !s.isPlaying : false })),
@@ -248,7 +259,7 @@ export const useDrift = create<DriftState>()(
           set({ isPlaying: false, positionMs: 0 });
           return;
         }
-        get().playTrack(head.trackId, { playlistId: st.playingFromPlaylistId ?? undefined, queue: rest, reason: head.reason, keepMood: true });
+        get().playTrack(head.trackId, { playlistId: st.playingFromPlaylistId ?? undefined, queue: rest, reason: head.reason, keepMood: true, advancing: true });
       },
 
       prev: () => {

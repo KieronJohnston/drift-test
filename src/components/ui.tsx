@@ -3,6 +3,21 @@ import { useState, useRef, useEffect } from 'react';
 import type { Source, Track } from '../types';
 import { useDrift } from '../store/useDrift';
 import { Icon } from './Icon';
+import { promptText, toast } from './Dialog';
+
+/** Drift's slider (thin line, glowing thumb). Use for every range input. */
+export function Slider({ value, min = 0, max = 1, step, onChange, style, className, ...rest }:
+  Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'min' | 'max' | 'step'> & {
+    value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void;
+  }) {
+  const span = max - min;
+  const pct = span > 0 ? Math.max(0, Math.min(100, ((value - min) / span) * 100)) : 0;
+  return (
+    <input {...rest} type="range" min={min} max={max} step={step} value={value} className={className}
+      onChange={(e) => onChange(Number(e.target.value))}
+      style={{ ...style, ['--fill' as string]: `${pct}%` } as React.CSSProperties} />
+  );
+}
 
 export function formatMs(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -77,14 +92,22 @@ export function AddToPlaylist({ trackId, compact, onAdded }: { trackId: string; 
             const has = p.trackIds.includes(trackId);
             return (
               <button key={p.id} role="menuitem" type="button" disabled={has}
-                onClick={() => { addToPlaylist(p.id, trackId); onAdded?.(p.id); setOpen(false); }}
+                onClick={() => { addToPlaylist(p.id, trackId); onAdded?.(p.id); setOpen(false); toast(`Added to ${p.name}`); }}
                 style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '8px 10px', border: 'none', background: 'transparent', borderRadius: 8, cursor: has ? 'default' : 'pointer', textAlign: 'left', color: has ? 'var(--text-muted)' : 'var(--text)', fontSize: 13 }}>
                 <span className="truncate" style={{ flex: 1 }}>{p.name}</span>{has && <Icon name="check" size={14} />}
               </button>
             );
           })}
           <button role="menuitem" type="button"
-            onClick={() => { const name = window.prompt('Playlist name'); if (name?.trim()) { const id = createPlaylist(name.trim()); addToPlaylist(id, trackId); onAdded?.(id); } setOpen(false); }}
+            onClick={async () => {
+              setOpen(false);
+              const name = await promptText({ title: 'New playlist', label: 'Playlist name', placeholder: 'e.g. Late nights', confirmText: 'Create' });
+              if (!name?.trim()) return;
+              const id = createPlaylist(name.trim());
+              addToPlaylist(id, trackId);
+              onAdded?.(id);
+              toast(`Added to ${name.trim()}`);
+            }}
             style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '8px 10px', border: 'none', borderTop: '1px solid var(--hairline)', background: 'transparent', cursor: 'pointer', color: 'var(--accent)', fontSize: 13, marginTop: 4 }}>
             <Icon name="plus" size={14} /> New playlist
           </button>

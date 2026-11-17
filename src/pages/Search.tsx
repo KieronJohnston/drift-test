@@ -1,43 +1,27 @@
-// Search: one box across the library (and Spotify/YouTube catalogues once connected).
+// Search: the whole catalogue (Spotify, plus YouTube when a key is set), not the user's library.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
-import { AddToPlaylist, Cover, EmptyState, TrackCover, TrackRow, formatMs } from '../components/ui';
-import { MOODS, getRecentSearches, pickMoodSeed, pushRecentSearch, saveRecentSearches, searchLibrary, type Mood } from '../lib/search';
+import { Cover, EmptyState, SourceBadge, TrackCover, formatMs } from '../components/ui';
+import { MOODS, getRecentSearches, pickMoodSeed, pushRecentSearch, saveRecentSearches, type Mood } from '../lib/search';
+import { promptText, toast } from '../components/Dialog';
+import { ensureInStore, useCatalogSearch } from '../lib/catalog';
+import { hasApiKey } from '../lib/youtube/match';
 import type { Track } from '../types';
 import { MOOD_TARGETS } from '../lib/smartflow';
-
-type Filter = 'all' | 'songs' | 'artists' | 'albums' | 'playlists' | 'local';
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' }, { id: 'songs', label: 'Songs' }, { id: 'artists', label: 'Artists' },
-  { id: 'albums', label: 'Albums' }, { id: 'playlists', label: 'Playlists' }, { id: 'local', label: 'Local files' },
-];
-
-function SongRight({ track }: { track: Track }) {
-  return (
-    <div className="row" style={{ gap: 10 }}>
-      <span className="muted" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{formatMs(track.durationMs)}</span>
-      <AddToPlaylist trackId={track.id} compact />
-      <Link to={`/similar?seed=${encodeURIComponent(track.id)}`} className="link" style={{ fontSize: 12 }}>Find similar</Link>
-    </div>
-  );
-}
 
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const [input, setInput] = useState(q);
-  const [filter, setFilter] = useState<Filter>('all');
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
 
   const tracksMap = useDrift((s) => s.tracks);
-  const playlists = useDrift((s) => s.playlists);
   const plays = useDrift((s) => s.plays);
   const playTrack = useDrift((s) => s.playTrack);
   const startMoodFlow = useDrift((s) => s.startMoodFlow);
-  const playPlaylist = useDrift((s) => s.playPlaylist);
   const tracks = useMemo(() => Object.values(tracksMap), [tracksMap]);
 
   // Keep the URL in sync while typing (debounced), and remember the search.
@@ -55,7 +39,6 @@ export default function SearchPage() {
   }, [q]);
   useEffect(() => { inputRef.current?.focus(); }, []);
 
-  const results = useMemo(() => (q.trim() ? searchLibrary(q, tracks, playlists) : null), [q, tracks, playlists]);
 
   const playMood = (m: Mood) => {
     let pool = tracks;
@@ -72,7 +55,6 @@ export default function SearchPage() {
   };
 
   const removeRecent = (r: string) => { const list = recent.filter((x) => x !== r); setRecent(list); saveRecentSearches(list); };
-  const show = (f: Filter) => filter === 'all' || filter === f;
 
   return (
     <div className="page">
@@ -84,7 +66,7 @@ export default function SearchPage() {
           id="search-box" ref={inputRef} type="search" className="input" value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && input.trim()) setRecent(pushRecentSearch(input)); }}
-          placeholder="Search songs, artists, albums, playlists, your files…"
+          placeholder="Search any song, artist or album…"
           style={{ minHeight: 56, fontSize: 16, padding: '0 52px 0 52px' }}
         />
         {input && (
@@ -95,11 +77,10 @@ export default function SearchPage() {
         )}
       </div>
       <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
-        Searching your library, Spotify and YouTube
-        <span className="faint"> · for now this searches your Drift library; Spotify and YouTube catalogue search turns on once those accounts are connected.</span>
+        Searching every song on Spotify{hasApiKey() ? ' and YouTube' : ''}
       </div>
 
-      {!results && (
+      {!q.trim() && (
         <>
           <section className="section" aria-label="Recent searches">
             <div className="section-head">
@@ -150,152 +131,169 @@ export default function SearchPage() {
         </>
       )}
 
-      {results && (
-        <>
-          <div className="tabs" role="tablist" aria-label="Result type" style={{ marginTop: 24, paddingBottom: 20, borderBottom: '1px solid var(--hairline)' }}>
-            {FILTERS.map((f) => (
-              <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`pill sm ${filter === f.id ? 'active' : ''}`} onClick={() => setFilter(f.id)}>{f.label}</button>
-            ))}
-          </div>
-
-          {!results.top && (
-            <EmptyState title={`No results for “${q}”`} body="Try a different spelling, or search by artist or album." />
-          )}
-
-          {results.top && filter === 'all' && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 40, padding: '28px 0', borderBottom: '1px solid var(--hairline)' }}>
-              <section aria-label="Top result" style={{ flex: '1 1 240px', maxWidth: 320 }}>
-                <h2 style={{ marginBottom: 16 }}>Top result</h2>
-                <TopResult top={results.top} onArtist={(name) => { setInput(name); setFilter('songs'); }} playTrack={playTrack} playPlaylist={playPlaylist} />
-              </section>
-              <section aria-label="Songs" style={{ flex: '2 1 360px', minWidth: 0 }}>
-                <div className="section-head"><h2>Songs</h2>{results.songs.length > 5 && <button type="button" className="link" style={{ border: 'none', background: 'none', cursor: 'pointer' }} onClick={() => setFilter('songs')}>See all</button>}</div>
-                {results.songs.slice(0, 5).map(({ track }) => <TrackRow key={track.id} track={track} right={<SongRight track={track} />} />)}
-                {!results.songs.length && <div className="muted" style={{ fontSize: 13 }}>No songs match.</div>}
-              </section>
-            </div>
-          )}
-
-          {filter === 'songs' && (
-            <section className="section" aria-label="Songs">
-              <div className="section-head"><h2>Songs</h2><span className="muted" style={{ fontSize: 12 }}>{results.songs.length} found</span></div>
-              {results.songs.map(({ track }) => <TrackRow key={track.id} track={track} right={<SongRight track={track} />} />)}
-              {!results.songs.length && <div className="muted" style={{ fontSize: 13 }}>No songs match.</div>}
-            </section>
-          )}
-
-          {show('artists') && results.artists.length > 0 && (
-            <section className="section" aria-label="Artists">
-              <div className="section-head"><h2>Artists</h2></div>
-              <div className="grid-tiles">
-                {(filter === 'all' ? results.artists.slice(0, 6) : results.artists).map((a) => (
-                  <button key={a.name} type="button" onClick={() => { setInput(a.name); setFilter('songs'); }} aria-label={`Show songs by ${a.name}`}
-                    style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' }}>
-                    <div style={{ width: '100%', maxWidth: 140 }}><Cover hue={a.hue} label={a.name} fill radius="999px" /></div>
-                    <div className="truncate" style={{ fontWeight: 600, maxWidth: '100%' }}>{a.name}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>Artist · {a.tracks.length} songs</div>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {show('albums') && results.albums.length > 0 && (
-            <section className="section" aria-label="Albums">
-              <div className="section-head"><h2>Albums</h2></div>
-              <div className="grid-tiles">
-                {(filter === 'all' ? results.albums.slice(0, 6) : results.albums).map((a) => (
-                  <button key={`${a.name}-${a.artist}`} type="button" onClick={() => { const [first, ...rest] = a.tracks; playTrack(first.id, { queue: rest.map((t) => ({ trackId: t.id, reason: `from ${a.name}`, from: 'manual' as const })) }); }}
-                    aria-label={`Play album ${a.name}`}
-                    style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left' }}>
-                    <Cover hue={a.hue} label={a.name} fill radius="var(--radius-card)" />
-                    <div className="truncate" style={{ fontWeight: 600 }}>{a.name}</div>
-                    <div className="truncate muted" style={{ fontSize: 12 }}>{a.artist} · {a.tracks.length} songs</div>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {show('playlists') && results.playlists.length > 0 && (
-            <section className="section" aria-label="Playlists">
-              <div className="section-head"><h2>Playlists</h2></div>
-              <div className="grid-tiles">
-                {results.playlists.map(({ playlist: p }) => (
-                  <button key={p.id} type="button" onClick={() => playPlaylist(p.id)} aria-label={`Play playlist ${p.name}`} disabled={!p.trackIds.length}
-                    style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left' }}>
-                    <Cover hue={p.hue} label={p.name} fill radius="var(--radius-card)" />
-                    <div className="truncate" style={{ fontWeight: 600 }}>{p.name}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>{p.origin === 'spotify' ? 'From Spotify' : 'Yours'} · {p.trackIds.length} songs</div>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {show('local') && (filter === 'local' || results.local.length > 0) && (
-            <section className="section" aria-label="Local files">
-              <div className="section-head"><h2>Local files</h2><span className="muted" style={{ fontSize: 12 }}>Plays from your device</span></div>
-              {results.local.map((t) => <TrackRow key={t.id} track={t} right={<SongRight track={t} />} />)}
-              {!results.local.length && <div className="muted" style={{ fontSize: 13 }}>No local files match. <Link to="/import" className="link">Add music files</Link></div>}
-            </section>
-          )}
-
-          {filter !== 'all' && filter !== 'songs' && filter !== 'local' && (
-            (filter === 'artists' && !results.artists.length) || (filter === 'albums' && !results.albums.length) || (filter === 'playlists' && !results.playlists.length)
-          ) && <EmptyState title="Nothing in this category" body={`No ${filter} match “${q}”.`} />}
-        </>
+      {q.trim() && (
+        <CatalogResults q={q} setQuery={(v) => { setInput(v); setParams({ q: v }, { replace: true }); }} />
       )}
     </div>
   );
 }
 
-function TopResult({ top, onArtist, playTrack, playPlaylist }: {
-  top: NonNullable<ReturnType<typeof searchLibrary>['top']>;
-  onArtist: (name: string) => void;
-  playTrack: (id: string, opts?: { queue?: { trackId: string; reason: string; from: 'manual' }[] }) => void;
-  playPlaylist: (id: string) => void;
-}) {
-  if (top.kind === 'song') {
-    const t = top.track;
+/* ---------------- catalogue results ---------------- */
+
+function CatalogResults({ q, setQuery }: { q: string; setQuery: (v: string) => void }) {
+  const r = useCatalogSearch(q);
+  if (r.status === 'not-connected') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ maxWidth: 200 }}><TrackCover track={t} fill radius="var(--radius-art)" /></div>
-        <div>
-          <div className="head" style={{ fontSize: 22, fontWeight: 700 }}>{t.title}</div>
-          <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Song · {t.artist}</div>
-        </div>
-        <div className="row"><button type="button" className="pill primary" onClick={() => playTrack(t.id)}><Icon name="play" size={14} /> Play</button>
-          <Link to={`/similar?seed=${encodeURIComponent(t.id)}`} className="pill">Find similar</Link></div>
+      <div style={{ marginTop: 24 }}>
+        <EmptyState title="Connect Spotify in Import & Connect to search every song"
+          body="Search looks through the whole Spotify catalogue, so it needs your Spotify account connected."
+          action={<Link to="/import" className="pill sm">Import & Connect</Link>} />
+        {r.youtube.length > 0 && <YouTubeSection tracks={r.youtube} />}
       </div>
     );
   }
-  if (top.kind === 'artist' || top.kind === 'album') {
-    const g = top.group;
-    const isArtist = top.kind === 'artist';
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ maxWidth: 200 }}><Cover hue={g.hue} label={g.name} fill radius={isArtist ? '999px' : 'var(--radius-art)'} /></div>
-        <div>
-          <div className="head" style={{ fontSize: 22, fontWeight: 700 }}>{g.name}</div>
-          <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{isArtist ? 'Artist' : `Album · ${top.group.artist}`} · {g.tracks.length} songs</div>
-        </div>
-        <div className="row">
-          <button type="button" className="pill primary" onClick={() => { const [first, ...rest] = g.tracks; playTrack(first.id, { queue: rest.map((t) => ({ trackId: t.id, reason: `from ${g.name}`, from: 'manual' })) }); }}><Icon name="play" size={14} /> Play</button>
-          {isArtist && <button type="button" className="pill" onClick={() => onArtist(g.name)}>All songs</button>}
-        </div>
-      </div>
-    );
+  if (r.status === 'loading' || r.status === 'idle') return <div className="muted" role="status" style={{ marginTop: 28, fontSize: 13 }}>Searching…</div>;
+  if (r.status === 'error') return <div style={{ marginTop: 24 }}><EmptyState title="Search didn't work" body={r.error ?? 'Try again in a moment.'} /></div>;
+  if (!r.tracks.length && !r.artists.length && !r.albums.length && !r.youtube.length) {
+    return <div style={{ marginTop: 24 }}><EmptyState title={`No results for “${q}”`} body="Try a different spelling, or search by artist or album." /></div>;
   }
-  const p = top.playlist;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ maxWidth: 200 }}><Cover hue={p.hue} label={p.name} fill radius="var(--radius-art)" /></div>
-      <div>
-        <div className="head" style={{ fontSize: 22, fontWeight: 700 }}>{p.name}</div>
-        <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Playlist · {p.origin === 'spotify' ? 'From Spotify' : 'Yours'} · {p.trackIds.length} songs</div>
-      </div>
-      <div className="row"><button type="button" className="pill primary" disabled={!p.trackIds.length} onClick={() => playPlaylist(p.id)}><Icon name="play" size={14} /> Play</button></div>
+    <>
+      {r.tracks.length > 0 && (
+        <section className="section" aria-label="Songs">
+          <div className="section-head"><h2>Songs</h2><span className="muted" style={{ fontSize: 12 }}>From Spotify</span></div>
+          {r.tracks.map((t) => <CatalogRow key={t.id} track={t} />)}
+          {r.error && <div style={{ color: 'var(--danger)', fontSize: 12, marginTop: 8 }}>{r.error}</div>}
+          {r.hasMore && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
+              <button type="button" className="pill" onClick={r.loadMore} disabled={r.loadingMore}>{r.loadingMore ? 'Loading…' : 'Show more'}</button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {r.artists.length > 0 && (
+        <section className="section" aria-label="Artists">
+          <div className="section-head"><h2>Artists</h2></div>
+          <div className="grid-tiles">
+            {r.artists.slice(0, 6).map((a) => (
+              <button key={a.id} type="button" onClick={() => setQuery(`artist:"${a.name}"`)} aria-label={`Show songs by ${a.name}`}
+                style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' }}>
+                <div style={{ width: '100%', maxWidth: 140 }}><Cover hue={a.hue} label={a.name} fill radius="999px" /></div>
+                <div className="truncate" style={{ fontWeight: 600, maxWidth: '100%' }}>{a.name}</div>
+                <div className="muted" style={{ fontSize: 12 }}>Artist</div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {r.albums.length > 0 && (
+        <section className="section" aria-label="Albums">
+          <div className="section-head"><h2>Albums</h2></div>
+          <div className="grid-tiles">
+            {r.albums.slice(0, 6).map((a) => (
+              <button key={a.id} type="button" onClick={() => setQuery(`album:"${a.name}"${a.artist ? ` artist:"${a.artist}"` : ''}`)} aria-label={`Show songs from ${a.name}`}
+                style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left' }}>
+                <Cover hue={a.hue} label={a.name} fill radius="var(--radius-card)" />
+                <div className="truncate" style={{ fontWeight: 600 }}>{a.name}</div>
+                <div className="truncate muted" style={{ fontSize: 12 }}>{a.artist}{a.year ? ` · ${a.year}` : ''}</div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {r.youtube.length > 0 && <YouTubeSection tracks={r.youtube} />}
+    </>
+  );
+}
+
+function YouTubeSection({ tracks }: { tracks: Track[] }) {
+  return (
+    <section className="section" aria-label="From YouTube">
+      <div className="section-head"><h2>From YouTube</h2><span className="muted" style={{ fontSize: 12 }}>For songs that aren't on Spotify</span></div>
+      {tracks.map((t) => <CatalogRow key={t.id} track={t} />)}
+    </section>
+  );
+}
+
+function CatalogRow({ track }: { track: Track }) {
+  const playTrack = useDrift((s) => s.playTrack);
+  const enqueue = useDrift((s) => s.enqueue);
+  const currentId = useDrift((s) => s.currentId);
+  const playing = currentId === track.id;
+  return (
+    <div className="list-row">
+      <button type="button" onClick={() => playTrack(ensureInStore(track))} aria-label={`Play ${track.title}`}
+        style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, textAlign: 'left' }}>
+        <TrackCover track={track} />
+        <div style={{ minWidth: 0 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="truncate" style={{ fontWeight: 600, color: playing ? 'var(--accent)' : 'var(--text)' }}>{track.title}</span>
+            {track.explicit && <span className="faint" style={{ fontSize: 10, border: '1px solid var(--border-strong)', borderRadius: 3, padding: '0 4px' }}>E</span>}
+            <SourceBadge source={track.sources[0]} />
+          </div>
+          <div className="truncate muted" style={{ fontSize: 12, marginTop: 2 }}>{track.artist}{track.album ? ` · ${track.album}` : ''}</div>
+        </div>
+      </button>
+      {track.sources[0] === 'spotify' && <span className="muted" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{formatMs(track.durationMs)}</span>}
+      <button type="button" className="icon-btn outline sm" aria-label={`Play ${track.title}`} title="Play" onClick={() => playTrack(ensureInStore(track))}><Icon name="play" size={12} /></button>
+      <button type="button" className="icon-btn outline sm" aria-label={`Add ${track.title} to queue`} title="Add to queue"
+        onClick={() => { enqueue(ensureInStore(track), 'from Search'); toast(`Queued “${track.title}”`); }}><Icon name="plus" size={14} /></button>
+      <CatalogAddToPlaylist track={track} />
+      <Link to={`/similar?seed=${encodeURIComponent(track.id)}`} onClick={() => ensureInStore(track)} className="link" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>Find similar</Link>
+    </div>
+  );
+}
+
+/** Playlist menu for catalogue songs: puts the song into the store first, then adds it, then confirms. */
+function CatalogAddToPlaylist({ track }: { track: Track }) {
+  const playlists = useDrift((s) => s.playlists);
+  const addToPlaylist = useDrift((s) => s.addToPlaylist);
+  const createPlaylist = useDrift((s) => s.createPlaylist);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const inAny = playlists.some((p) => p.trackIds.includes(track.id));
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const add = (playlistId: string, name: string) => {
+    addToPlaylist(playlistId, ensureInStore(track));
+    toast(`Added “${track.title}” to ${name}`);
+    setOpen(false);
+  };
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button type="button" className={`pill sm ${inAny ? 'active' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon name={inAny ? 'check' : 'plus'} size={14} /> {inAny ? 'Added' : 'Playlist'}
+      </button>
+      {open && (
+        <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, minWidth: 220, maxHeight: 320, overflowY: 'auto', background: 'var(--bg-raised)', border: '1px solid var(--border)', borderRadius: 12, padding: 6, boxShadow: '0 12px 32px rgba(0,0,0,0.35)' }}>
+          <div className="eyebrow" style={{ padding: '6px 10px' }}>Add to playlist</div>
+          {playlists.map((p) => {
+            const has = p.trackIds.includes(track.id);
+            return (
+              <button key={p.id} role="menuitem" type="button" disabled={has} onClick={() => add(p.id, p.name)}
+                style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '8px 10px', border: 'none', background: 'transparent', borderRadius: 8, cursor: has ? 'default' : 'pointer', textAlign: 'left', color: has ? 'var(--text-muted)' : 'var(--text)', fontSize: 13 }}>
+                <span className="truncate" style={{ flex: 1 }}>{p.name}</span>{has && <Icon name="check" size={14} />}
+              </button>
+            );
+          })}
+          <button role="menuitem" type="button"
+            onClick={async () => {
+              setOpen(false);
+              const name = await promptText({ title: 'New playlist', label: 'Playlist name', placeholder: 'My new playlist' });
+              if (name) { const id = createPlaylist(name); add(id, name); }
+            }}
+            style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '8px 10px', border: 'none', borderTop: '1px solid var(--hairline)', background: 'transparent', cursor: 'pointer', color: 'var(--accent)', fontSize: 13, marginTop: 4 }}>
+            <Icon name="plus" size={14} /> New playlist
+          </button>
+        </div>
+      )}
     </div>
   );
 }

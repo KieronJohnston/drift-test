@@ -6,6 +6,7 @@ import { getSimilar, type FlowContext, type Scored } from '../lib/smartflow';
 import { searchLibrary } from '../lib/search';
 import { Icon } from '../components/Icon';
 import { EmptyState, SourceBadge, TrackCover } from '../components/ui';
+import { promptText, toast } from '../components/Dialog';
 import type { Track } from '../types';
 
 function mostPlayedId(plays: { trackId?: string }[]): string | null {
@@ -42,9 +43,29 @@ export default function SimilarPage() {
     return list[0]?.id ?? null;
   }, [tracks]);
 
+  // The starting song is sticky: chosen once (from ?seed=, else what's playing, else your #1 track) and
+  // only changed when you explicitly pick a new one. Playing results never moves it.
   const urlSeed = params.get('seed');
-  const seedId = (urlSeed && tracks[urlSeed] ? urlSeed : null) ?? (currentId && tracks[currentId] ? currentId : null) ?? (topId && tracks[topId] ? topId : null);
-  const seed: Track | null = seedId ? tracks[seedId] : null;
+  const [seedId, setSeedId] = useState<string | null>(() => {
+    if (urlSeed && tracks[urlSeed]) return urlSeed;
+    if (currentId && tracks[currentId]) return currentId;
+    return topId && tracks[topId] ? topId : null;
+  });
+  // Follow explicit seed changes coming through the URL (e.g. "Find similar" links from other pages).
+  useEffect(() => {
+    if (urlSeed && urlSeed !== seedId && tracks[urlSeed]) setSeedId(urlSeed);
+  }, [urlSeed, tracks, seedId]);
+  // Library may still be loading on first render: fill in a default seed once it's available.
+  useEffect(() => {
+    if (seedId && tracks[seedId]) return;
+    const fallback = (urlSeed && tracks[urlSeed] ? urlSeed : null) ?? (currentId && tracks[currentId] ? currentId : null) ?? (topId && tracks[topId] ? topId : null);
+    if (fallback && fallback !== seedId) {
+      setSeedId(fallback);
+      if (!urlSeed) setParams({ seed: fallback }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracks, topId]);
+  const seed: Track | null = seedId && tracks[seedId] ? tracks[seedId] : null;
 
   const [targetPl, setTargetPl] = useState<string>(() => playlists[0]?.id ?? 'liked');
   const [added, setAdded] = useState<{ trackId: string; playlistId: string }[]>([]);
@@ -59,7 +80,7 @@ export default function SimilarPage() {
   }, [seedId]);
   useEffect(() => { if (!playlists.some((p) => p.id === targetPl) && playlists[0]) setTargetPl(playlists[0].id); }, [playlists, targetPl]);
 
-  const pickSeed = (id: string) => setParams({ seed: id });
+  const pickSeed = (id: string) => { setSeedId(id); setParams({ seed: id }); };
 
   const results: Scored[] = useMemo(() => {
     if (!seed) return [];
@@ -98,6 +119,8 @@ export default function SimilarPage() {
 
   const addResult = (trackId: string) => {
     addToPlaylist(targetPl, trackId);
+    const plName = playlists.find((p) => p.id === targetPl)?.name ?? 'your playlist';
+    toast(`Added “${tracks[trackId]?.title ?? 'song'}” to ${plName}`);
     setAdded((a) => (a.some((x) => x.trackId === trackId) ? a : [...a, { trackId, playlistId: targetPl }]));
   };
   const removeAdded = (trackId: string) => {
@@ -110,11 +133,12 @@ export default function SimilarPage() {
     if (!seed) return;
     playTrack(seed.id, { queue: results.map((r) => ({ trackId: r.track.id, reason: `Smart Flow: ${r.reason}`, from: 'flow' as const })) });
   };
-  const saveAsPlaylist = () => {
+  const saveAsPlaylist = async () => {
     if (!seed) return;
-    const name = window.prompt('Name for the new playlist', `Like ${seed.title}`);
+    const name = await promptText({ title: 'Save as playlist', label: 'Playlist name', initial: `Like ${seed.title}`, confirmText: 'Save' });
     if (!name?.trim()) return;
     createPlaylist(name.trim(), [seed.id, ...results.map((r) => r.track.id)]);
+    toast(`Saved “${name.trim()}” to your library`);
     setSavedMsg(`Saved “${name.trim()}” to your library`);
     window.setTimeout(() => setSavedMsg(''), 4000);
   };
@@ -194,7 +218,7 @@ export default function SimilarPage() {
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <button type="button" className="pill" onClick={refresh}><Icon name="refresh" size={14} /> Refresh</button>
                 <button type="button" className="pill primary" onClick={playAsFlow} disabled={!results.length}>Play as Smart Flow</button>
-                <button type="button" className="pill" onClick={saveAsPlaylist} disabled={!results.length}>Save as playlist</button>
+                <button type="button" className="pill" onClick={() => void saveAsPlaylist()} disabled={!results.length}>Save as playlist</button>
               </div>
             </div>
 
@@ -223,7 +247,10 @@ export default function SimilarPage() {
                         </div>
                         <div className="truncate muted" style={{ fontSize: 12, marginTop: 3 }}>{r.track.artist} · {r.reason}</div>
                       </div>
-                      <div className="muted" style={{ fontSize: 11 }}>{matchPct(r.score)}% match</div>
+                      <div className="row muted" style={{ fontSize: 11, justifyContent: 'space-between' }}>
+                        <span>{matchPct(r.score)}% match</span>
+                        <button type="button" className="link" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: 11 }} onClick={() => pickSeed(r.track.id)}>Start from this</button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -250,7 +277,8 @@ export default function SimilarPage() {
                       {isAdded(r.track.id) ? <><Icon name="check" size={14} /> Added</> : <><Icon name="plus" size={14} /> Playlist</>}
                     </button>
                     <button type="button" className="icon-btn outline sm" aria-label={`Play ${r.track.title}`} onClick={() => playTrack(r.track.id)}><Icon name="play" size={12} /></button>
-                    <button type="button" className="icon-btn outline sm" aria-label={`Add ${r.track.title} to queue`} onClick={() => enqueue(r.track.id, 'from Similar Songs')}><Icon name="plus" size={14} /></button>
+                    <button type="button" className="icon-btn outline sm" aria-label={`Add ${r.track.title} to queue`} title="Add to queue" onClick={() => { enqueue(r.track.id, 'from Similar Songs'); toast(`Queued “${r.track.title}”`); }}><Icon name="plus" size={14} /></button>
+                    <button type="button" className="icon-btn outline sm" aria-label={`Use ${r.track.title} as the starting song`} title="Use as starting song" onClick={() => pickSeed(r.track.id)}><Icon name="similar" size={14} /></button>
                   </div>
                 ))}
               </div>

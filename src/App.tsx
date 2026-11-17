@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AppShell, useThemeSync } from './layout/AppShell';
+import { DialogHost } from './components/Dialog';
 const HomePage = lazy(() => import('./pages/Home'));
 const SearchPage = lazy(() => import('./pages/Search'));
 const LibraryPage = lazy(() => import('./pages/Library'));
@@ -32,6 +33,7 @@ export default function App() {
         </Route>
       </Routes>
       </Suspense>
+      <DialogHost />
     </BrowserRouter>
   );
 }

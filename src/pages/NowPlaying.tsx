@@ -4,7 +4,7 @@ import { useLyrics, currentLineIndex } from '../lib/lyrics';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDrift, useCurrentTrack } from '../store/useDrift';
 import { Icon } from '../components/Icon';
-import { TrackCover, formatMs, SourceBadge } from '../components/ui';
+import { TrackCover, formatMs, SourceBadge, Slider } from '../components/ui';
 import { seekTo, skipNext } from '../player/engine';
 
 type Tab = 'lyrics' | 'queue' | 'why';
@@ -159,7 +159,6 @@ export default function NowPlayingPage() {
   }, [navigate]);
 
   const dur = t?.durationMs ?? 0;
-  const pct = dur ? Math.min(100, (s.positionMs / dur) * 100) : 0;
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: '28px 56px 32px', background: 'var(--bg)' }}>
@@ -215,8 +214,7 @@ export default function NowPlayingPage() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
             <div style={{ width: '100%', maxWidth: 720, display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
               <span style={{ color: 'var(--text)' }}>{formatMs(s.positionMs)}</span>
-              <input type="range" className="seek" min={0} max={Math.max(1, dur)} value={Math.min(s.positionMs, dur)} onChange={(e) => seekTo(Number(e.target.value))} aria-label="Song position"
-                style={{ flex: 1, background: `linear-gradient(to right, var(--accent) ${pct}%, var(--track) ${pct}%)` }} />
+              <Slider min={0} max={Math.max(1, dur)} value={Math.min(s.positionMs, dur)} onChange={seekTo} aria-label="Song position" style={{ flex: 1 }} />
               <span>-{formatMs(Math.max(0, dur - s.positionMs))}</span>
             </div>
             <div className="row" style={{ gap: 14 }}>

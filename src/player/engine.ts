@@ -12,6 +12,7 @@ import * as sp from './spotifyPlayer';
 import * as yt from './youtubePlayer';
 import type { Source, Track } from '../types';
 import { enrichLibrary } from '../lib/enrich';
+import { perceptualGain } from './volume';
 
 export type PlaybackMode = 'local' | 'spotify' | 'youtube' | 'preview' | 'none';
 
@@ -23,6 +24,52 @@ let spotifyFailedFor: string | null = null;
 let ytFailedFor: string | null = null;
 let ytActive = false;
 let ytToken = 0;
+
+// ---- Volume + crossfade ----
+// Output gain = perceptualGain(slider) × fadeMul. fadeMul dips for crossfade (fade out at the end of a
+// song, fade in at the start of the next) and for the short fade on manual skip.
+let fadeMul = 1;
+let fadeInActive = false;   // the current song started because the previous one ended → fade it in
+let fadeInPending = false;
+let lastFinishAt = 0;
+let skipping = false;
+const FADE_IN_CAP_MS = 3000; // fade-in is capped: long fade-ins make the start of songs feel lost
+
+function outputGain(): number {
+  return perceptualGain(useDrift.getState().volume) * fadeMul;
+}
+
+/** Push the current gain to whichever player is active. */
+function applyGain() {
+  const g = outputGain();
+  if (audio) audio.volume = Math.max(0, Math.min(1, g));
+  void sp.setVolume(g);
+  yt.setVolume(g);
+}
+
+function setFade(m: number) {
+  const next = Math.max(0, Math.min(1, m));
+  if (Math.abs(next - fadeMul) < 0.005) return;
+  fadeMul = next;
+  applyGain();
+}
+
+function crossfadeTick() {
+  const s = useDrift.getState();
+  const t = currentTrack();
+  if (!t || !s.isPlaying || skipping) return;
+  const cf = Math.max(0, s.settings.crossfadeSec) * 1000;
+  if (cf <= 0) { if (fadeMul !== 1) setFade(1); return; }
+  const pos = s.positionMs;
+  const remaining = t.durationMs - pos;
+  const fadeInMs = Math.min(cf, FADE_IN_CAP_MS);
+  const inMul = fadeInActive ? Math.min(1, pos / fadeInMs) : 1;
+  if (fadeInActive && pos >= fadeInMs) fadeInActive = false;
+  const outMul = remaining <= cf ? Math.max(0, remaining / cf) : 1;
+  setFade(Math.min(inMul, outMul));
+  // Advance once the fade-out has reached silence (players report position in 250–500ms steps).
+  if (remaining <= 300 && pos > 0) finishTrack(false);
+}
 
 function youtubePossible(t: Track): boolean {
   if (ytFailedFor === t.id) return false;
@@ -71,6 +118,11 @@ function startPreviewTimer() {
 }
 
 function finishTrack(skipped: boolean) {
+  // Several things can report the end of the same song (player event, preview timer, crossfade): only act once.
+  const now = Date.now();
+  if (now - lastFinishAt < 1500) return;
+  lastFinishAt = now;
+  fadeInPending = !skipped && useDrift.getState().settings.crossfadeSec > 0;
   const s = useDrift.getState();
   if (s.currentId) s.recordPlay(s.currentId, s.positionMs, skipped);
   s.next();
@@ -94,7 +146,7 @@ async function startYouTube(t: Track, startMs: number, autoplay: boolean) {
   if (cur && (cur.youtubeId !== id || !cur.sources.includes('youtube'))) {
     s.upsertTracks([{ ...cur, youtubeId: id, sources: cur.sources.includes('youtube') ? cur.sources : [...cur.sources, 'youtube'] }]);
   }
-  yt.setVolume(useDrift.getState().volume);
+  yt.setVolume(outputGain());
   await yt.loadVideo(id, startMs, autoplay);
 }
 
@@ -153,14 +205,16 @@ export function startEngine() {
     const s = useDrift.getState();
     const t = currentTrack();
     const mode = playbackModeFor(t);
-    if (audio) audio.volume = s.volume;
-    void sp.setVolume(s.volume);
-    if (ytActive) yt.setVolume(s.volume);
+    applyGain();
 
     let justLoaded = false;
     if (t && t.id !== loadedId) {
       loadedId = t.id;
       justLoaded = true;
+      // New song: fade in only if the previous one ended naturally with crossfade on.
+      fadeInActive = fadeInPending;
+      fadeInPending = false;
+      fadeMul = fadeInActive ? 0 : 1;
       stopTimer();
       ytActive = false; ytToken++; yt.stop();
       if (mode !== 'spotify' && sp.loadedTrackUri()) void sp.pause();
@@ -179,6 +233,7 @@ export function startEngine() {
         window.setTimeout(() => void startYouTube(t, s.positionMs, useDrift.getState().isPlaying), 0);
       }
     }
+    if (justLoaded) applyGain();
     if (!t) { audio?.pause(); stopTimer(); void sp.pause(); yt.pause(); return; }
 
     if (mode === 'local' && audio) {
@@ -207,6 +262,7 @@ export function startEngine() {
       sync();
     }
   });
+  window.setInterval(crossfadeTick, 100);
   sync();
 }
 
@@ -228,7 +284,23 @@ export function seekTo(ms: number) {
 
 /** User pressed Next: counts as a skip if it's early in the song. */
 export function skipNext() {
+  if (skipping) return;
   const s = useDrift.getState();
   if (s.currentId) s.recordPlay(s.currentId, s.positionMs, s.positionMs < 30000);
-  s.next();
+  fadeInPending = false;
+  const mode = playbackModeFor(currentTrack());
+  const audible = s.isPlaying && (mode === 'local' || mode === 'spotify' || (mode === 'youtube' && ytActive));
+  if (!audible) { s.next(); return; }
+  // Short fade (~0.4s) so a manual skip doesn't cut off abruptly.
+  skipping = true;
+  const start = fadeMul;
+  const t0 = performance.now();
+  const step = () => {
+    const k = Math.min(1, (performance.now() - t0) / 400);
+    setFade(start * (1 - k));
+    if (k < 1) { window.setTimeout(step, 40); return; }
+    skipping = false;
+    useDrift.getState().next();
+  };
+  step();
 }

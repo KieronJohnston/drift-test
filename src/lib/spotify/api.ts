@@ -153,11 +153,21 @@ export async function getTopArtists(range: TimeRange = 'medium_term', limit = 50
 }
 
 /** Catalogue search. Development-mode apps get at most 10 results per request (Spotify, Feb 2026). */
-export async function searchTracks(q: string, limit = 10): Promise<SpTrack[]> {
-  if (!q.trim()) return [];
-  const params = new URLSearchParams({ q, type: 'track', limit: String(Math.min(10, limit)) });
-  const res = await spotifyFetch<{ tracks?: Paging<SpTrack> }>(`/search?${params.toString()}`);
-  return res?.tracks?.items ?? [];
+export interface SearchPage { items: SpTrack[]; total: number; offset: number; hasMore: boolean }
+
+/** Search the Spotify catalogue. Development-mode apps get at most 10 items per request, so page with `offset`. */
+export async function searchTracks(q: string, limit = 10, offset = 0, signal?: AbortSignal): Promise<SpTrack[]> {
+  return (await searchTracksPage(q, offset, limit, signal)).items;
+}
+
+export async function searchTracksPage(q: string, offset = 0, limit = 10, signal?: AbortSignal): Promise<SearchPage> {
+  if (!q.trim()) return { items: [], total: 0, offset, hasMore: false };
+  const params = new URLSearchParams({ q, type: 'track', limit: String(Math.min(10, limit)), offset: String(Math.max(0, offset)) });
+  const res = await spotifyFetch<{ tracks?: Paging<SpTrack> }>(`/search?${params.toString()}`, { signal });
+  const page = res?.tracks;
+  const items = page?.items ?? [];
+  const total = page?.total ?? items.length;
+  return { items, total, offset, hasMore: !!page?.next && offset + items.length < Math.min(total, 1000) };
 }
 
 const idFromUri = (uriOrId: string) => uriOrId.replace(/^spotify:track:/, '');

@@ -55,7 +55,7 @@ let host: HTMLElement | null = null;
 let player: YTPlayer | null = null;
 let readyPromise: Promise<YTPlayer> | null = null;
 let poll: number | null = null;
-let pendingVolume = 70;
+let pendingVolume = 6; // output gain ×100 (engine applies the perceptual curve)
 let currentVideoId: string | null = null;
 
 const stateListeners = new Set<(s: YTStateUpdate) => void>();
@@ -189,7 +189,9 @@ export function seek(ms: number) {
 
 /** 0..1 */
 export function setVolume(v: number) {
-  pendingVolume = Math.round(Math.max(0, Math.min(1, v)) * 100);
+  // YouTube only takes whole numbers 0–100; keep tiny non-zero gains audible-but-quiet rather than silent.
+  const g = Math.max(0, Math.min(1, v));
+  pendingVolume = g === 0 ? 0 : Math.max(1, Math.round(g * 100));
   player?.setVolume(pendingVolume);
 }
 
