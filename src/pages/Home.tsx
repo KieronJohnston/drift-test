@@ -48,6 +48,22 @@ export default function HomePage() {
   const pinned = playlists.filter((p) => p.pinned);
   const unpinned = playlists.filter((p) => !p.pinned);
 
+  // Go-tos: pinned first, then the playlists you play from most (by plays of their songs), up to 6.
+  const goTos = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of plays) {
+      const id = p.trackId ?? trackForPlay(p, tracks, byName)?.id;
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    const scored = playlists
+      .filter((pl) => !pl.pinned && pl.trackIds.length)
+      .map((pl) => ({ pl, n: pl.trackIds.reduce((sum, id) => sum + (counts.get(id) ?? 0), 0) }))
+      .filter((x) => x.n > 0)
+      .sort((a, b) => b.n - a.n)
+      .map((x) => x.pl);
+    return [...pinned, ...scored].slice(0, Math.max(6, pinned.length));
+  }, [plays, playlists, pinned, tracks, byName]);
+
   const recent = useMemo(() => {
     const seen = new Set<string>();
     const out: Track[] = [];
@@ -140,25 +156,27 @@ export default function HomePage() {
               {editingPins ? 'Done' : 'Edit pins'}
             </button>
           ))}
-        <div className="eyebrow" style={{ marginBottom: 10 }}>Pinned</div>
-        {pinned.length === 0 && !editingPins ? (
+        <div className="muted" style={{ fontSize: 12, marginBottom: 12 }}>Pinned playlists first, then the ones you play most.</div>
+        {goTos.length === 0 && !editingPins ? (
           <EmptyState title="Pin playlists you love and they'll live here"
             action={<button type="button" className="pill sm" onClick={() => setEditingPins(true)}><Icon name="pin" size={14} /> Pin a playlist</button>} />
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '12px 24px' }}>
-            {pinned.map((p) => (
+            {goTos.map((p) => (
               <div key={p.id} className="row" style={{ gap: 14, padding: '6px 0', minWidth: 0 }}>
                 <button type="button" onClick={() => playPlaylist(p.id)} disabled={!p.trackIds.length} aria-label={`Play ${p.name}`}
                   style={{ border: 'none', background: 'transparent', padding: 0, display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, textAlign: 'left', cursor: p.trackIds.length ? 'pointer' : 'default' }}>
                   <Cover hue={p.hue} label={p.name} size={64} radius="14px" />
                   <div style={{ minWidth: 0 }}>
                     <div className="truncate" style={{ fontSize: 15, fontWeight: 600 }}>{p.name}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>Playlist · {p.trackIds.length} songs</div>
+                    <div className="muted" style={{ fontSize: 12 }}>{p.pinned ? 'Pinned' : 'Played often'} · {p.trackIds.length} songs</div>
                   </div>
                 </button>
                 {editingPins
-                  ? <button type="button" className="icon-btn sm" onClick={() => togglePin(p.id)} aria-label={`Unpin ${p.name}`} style={{ color: 'var(--danger)' }}><Icon name="close" size={16} /></button>
-                  : <span style={{ color: 'var(--accent)' }}><Icon name="pin" size={16} label="Pinned" /></span>}
+                  ? (p.pinned
+                    ? <button type="button" className="icon-btn sm" onClick={() => togglePin(p.id)} aria-label={`Unpin ${p.name}`} style={{ color: 'var(--danger)' }}><Icon name="close" size={16} /></button>
+                    : <button type="button" className="icon-btn sm" onClick={() => togglePin(p.id)} aria-label={`Pin ${p.name}`} title="Pin" style={{ color: 'var(--text-muted)' }}><Icon name="pin" size={16} /></button>)
+                  : (p.pinned ? <span style={{ color: 'var(--accent)' }}><Icon name="pin" size={16} label="Pinned" /></span> : null)}
               </div>
             ))}
             {editingPins && (
@@ -174,23 +192,6 @@ export default function HomePage() {
           </div>
         )}
 
-        <div className="eyebrow" style={{ margin: '22px 0 10px' }}>Recently played</div>
-        {recent.length === 0 ? (
-          <EmptyState title="Nothing yet — press play on anything" />
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '12px 24px' }}>
-            {recent.map((t) => (
-              <button key={t.id} type="button" onClick={() => playTrack(t.id)} aria-label={`Play ${t.title}`}
-                style={{ border: 'none', background: 'transparent', padding: '6px 0', display: 'flex', alignItems: 'center', gap: 14, minWidth: 0, textAlign: 'left', cursor: 'pointer' }}>
-                <TrackCover track={t} size={64} radius="14px" />
-                <div style={{ minWidth: 0 }}>
-                  <div className="truncate" style={{ fontSize: 15, fontWeight: 600 }}>{t.title}</div>
-                  <div className="truncate muted" style={{ fontSize: 12 }}>{t.artist}</div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* Jump into a playlist */}
@@ -211,6 +212,27 @@ export default function HomePage() {
             </Link>
           )}
         </div>
+      </section>
+
+      {/* Recently played */}
+      <section className="section" aria-label="Recently played">
+        {sectionHead('Recently played')}
+        {recent.length === 0 ? (
+          <EmptyState title="Nothing yet — press play on anything" />
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px 32px' }}>
+            {recent.map((t) => (
+              <button key={t.id} type="button" onClick={() => playTrack(t.id)} aria-label={`Play ${t.title}`}
+                style={{ border: 'none', background: 'transparent', padding: '6px 0', display: 'flex', alignItems: 'center', gap: 14, minWidth: 0, textAlign: 'left', cursor: 'pointer' }}>
+                <TrackCover track={t} size={64} radius="14px" />
+                <div style={{ minWidth: 0 }}>
+                  <div className="truncate" style={{ fontSize: 15, fontWeight: 600 }}>{t.title}</div>
+                  <div className="truncate muted" style={{ fontSize: 12 }}>{t.artist}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Start a Smart Flow / explainer */}

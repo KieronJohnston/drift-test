@@ -12,6 +12,7 @@ const SettingsPage = lazy(() => import('./pages/Settings'));
 const NowPlayingPage = lazy(() => import('./pages/NowPlaying'));
 const WelcomePage = lazy(() => import('./pages/Welcome'));
 const SpotifyCallbackPage = lazy(() => import('./pages/SpotifyCallback'));
+const AccountPage = lazy(() => import('./pages/Account'));
 
 export default function App() {
   useThemeSync();
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="/similar" element={<SimilarPage />} />
           <Route path="/import" element={<ImportPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/account" element={<AccountPage />} />
         </Route>
       </Routes>
       </Suspense>

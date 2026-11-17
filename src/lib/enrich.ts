@@ -45,7 +45,7 @@ export function soundCoverage(tracks: Record<string, Track>): { withSound: numbe
 
 /* ---------------- ReccoBeats ---------------- */
 
-interface RBItem { id?: string; href?: string; tempo?: number; energy?: number; valence?: number; danceability?: number }
+interface RBItem { id?: string; href?: string; tempo?: number; energy?: number; valence?: number; danceability?: number; loudness?: number }
 
 async function rbFetch(ids: string[]): Promise<RBItem[]> {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -60,7 +60,7 @@ async function rbFetch(ids: string[]): Promise<RBItem[]> {
 }
 
 function toFeatures(i: RBItem): AudioFeatures {
-  return { tempo: i.tempo != null ? Math.round(i.tempo) : undefined, energy: i.energy, valence: i.valence, danceability: i.danceability };
+  return { tempo: i.tempo != null ? Math.round(i.tempo) : undefined, energy: i.energy, valence: i.valence, danceability: i.danceability, loudness: i.loudness };
 }
 
 async function soundFor(batch: Track[]): Promise<Map<string, AudioFeatures | null>> {
@@ -138,7 +138,8 @@ export function enrichLibrary(opts: { retryFailed?: boolean } = {}): Promise<voi
     const all = Object.values(store.tracks);
 
     // Sound
-    const needSound = all.filter((t) => spotifyId(t) && t.features?.energy == null && (opts.retryFailed || !t.featuresCheckedAt));
+    // featuresV 2 = includes loudness; songs analysed before that get one more lookup.
+    const needSound = all.filter((t) => spotifyId(t) && (t.featuresV ?? 0) < 2 && (t.features?.energy != null || opts.retryFailed || !t.featuresCheckedAt));
     update({ running: true, phase: 'sound', soundDone: 0, soundTotal: needSound.length, soundError: null, genresError: null });
     for (let i = 0; i < needSound.length; i += 40) {
       const batch = needSound.slice(i, i + 40);
@@ -148,7 +149,7 @@ export function enrichLibrary(opts: { retryFailed?: boolean } = {}): Promise<voi
         const cur = useDrift.getState().tracks;
         useDrift.getState().upsertTracks(batch.filter((t) => cur[t.id]).map((t) => {
           const f = res.get(t.id);
-          return { ...cur[t.id], featuresCheckedAt: now, ...(f ? { features: { ...cur[t.id].features, ...f } } : {}) };
+          return { ...cur[t.id], featuresCheckedAt: now, featuresV: f ? 2 : cur[t.id].featuresV, ...(f ? { features: { ...cur[t.id].features, ...f } } : {}) };
         }));
       } catch (e) {
         const msg = e instanceof TypeError

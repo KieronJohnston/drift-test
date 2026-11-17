@@ -19,6 +19,11 @@ const ACCENTS: { id: AccentName; name: string; swatch: string }[] = [
   { id: 'white', name: 'White (light mode)', swatch: '#ffffff' },
 ];
 
+type NormaliseLevel = 'quiet' | 'normal' | 'loud';
+const NORMALISE_LEVELS: { id: NormaliseLevel; name: string }[] = [
+  { id: 'quiet', name: 'Quiet' }, { id: 'normal', name: 'Normal' }, { id: 'loud', name: 'Loud' },
+];
+
 const SOURCE_NAME: Record<Source, string> = { spotify: 'Spotify', local: 'Local files', youtube: 'YouTube' };
 const MODE_NAME: Record<FlowMode, string> = { balanced: 'Balanced', close: 'Stay close', explore: 'Explore' };
 
@@ -101,8 +106,23 @@ function PlaybackSection({ s, set }: { s: Settings; set: (p: Partial<Settings>) 
         <Slider id="set-xfade" min={0} max={12} step={1} value={s.crossfadeSec} onChange={(v) => set({ crossfadeSec: v })} style={{ width: 160 }} />
         <span style={{ width: 32, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{s.crossfadeSec}s</span>
       </Row>
-      <Toggle id="set-gapless" label="Gapless playback" help="No silence between songs on albums." checked={s.gapless} onChange={(v) => set({ gapless: v })} />
-      <Toggle id="set-norm" label="Normalise volume" help="Keep songs at a similar loudness." checked={s.normalise} onChange={(v) => set({ normalise: v })} />
+      <Toggle id="set-norm" label="Normalise volume" help="Evens out how loud songs are, then sets the overall level. Uses each song's loudness from Song analysis." checked={s.normalise} onChange={(v) => set({ normalise: v })} />
+      {s.normalise && (
+        <Row label="Level" help="How loud music plays once evened out.">
+          <div role="radiogroup" aria-label="Normalise level" className="row" style={{ gap: 4, padding: 4, border: '1px solid var(--border)', borderRadius: 999 }}>
+            {NORMALISE_LEVELS.map((l) => {
+              const on = (s.normaliseLevel ?? 'normal') === l.id;
+              return (
+                <button key={l.id} type="button" role="radio" aria-checked={on} onClick={() => set({ normaliseLevel: l.id })}
+                  style={{ minHeight: 34, padding: '0 14px', border: 'none', borderRadius: 999, cursor: 'pointer', fontSize: 13, fontWeight: on ? 600 : 400,
+                    background: on ? 'var(--accent)' : 'transparent', color: on ? 'var(--accent-text)' : 'var(--text)' }}>
+                  {l.name}
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+      )}
     </div>
   );
 }
@@ -177,27 +197,66 @@ function StatsSection({ s, set }: { s: Settings; set: (p: Partial<Settings>) => 
 
 function AppearanceSection({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void }) {
   const current = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];
+  const [pendingId, setPendingId] = useState<AccentName>(s.accent);
+  useEffect(() => { setPendingId(s.accent); }, [s.accent]);
+  const pending = ACCENTS.find((a) => a.id === pendingId) ?? current;
+  const changed = pendingId !== s.accent;
+  const light = pending.id === 'white';
+  const previewAccent = light ? '#2f66d0' : pending.swatch;
+
+  const onKey = (e: React.KeyboardEvent, i: number) => {
+    const n = ACCENTS.length;
+    let next = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % n;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (i - 1 + n) % n;
+    if (next >= 0) {
+      e.preventDefault();
+      setPendingId(ACCENTS[next].id);
+      (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+    }
+  };
+
   return (
     <div>
-      <Row label="Accent colour" htmlFor="set-accent" help="White switches Drift to a light theme.">
-        <select id="set-accent" className="input" style={{ width: 220, borderRadius: 12 }} value={s.accent} onChange={(e) => set({ accent: e.target.value as AccentName })}>
-          {ACCENTS.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-      </Row>
       <div style={{ padding: '18px 0', borderBottom: '1px solid var(--hairline)' }}>
-        <div className="eyebrow" style={{ marginBottom: 12 }}>Preview</div>
-        <div className="row" style={{ gap: 18, flexWrap: 'wrap' }}>
-          <span aria-hidden style={{ width: 36, height: 36, borderRadius: 999, background: 'var(--accent)', border: '1px solid var(--border)' }} />
-          <span style={{ fontWeight: 600 }}>{current.name}</span>
-          <button type="button" className="pill primary" tabIndex={-1} aria-hidden>▶ Play</button>
-          <div aria-hidden style={{ width: 200, height: 6, borderRadius: 3, background: 'var(--track)' }}>
-            <div style={{ width: '40%', height: 6, borderRadius: 3, background: 'var(--accent)' }} />
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          <div>
+            <div id="accent-label" style={{ fontWeight: 600 }}>Accent colour</div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Current: {current.name}. White switches Drift to a light theme.</div>
           </div>
         </div>
-        <div className="muted" style={{ fontSize: 12, marginTop: 12 }}>Changes apply across Drift straight away.</div>
+        <div role="radiogroup" aria-labelledby="accent-label" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 8 }}>
+          {ACCENTS.map((a, i) => {
+            const on = a.id === pendingId;
+            return (
+              <button key={a.id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
+                onClick={() => setPendingId(a.id)} onKeyDown={(e) => onKey(e, i)}
+                style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, padding: '0 14px', borderRadius: 14, cursor: 'pointer', textAlign: 'left',
+                  border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'var(--accent-soft)' : 'transparent', color: 'var(--text)', fontSize: 14, fontWeight: on ? 600 : 400 }}>
+                <span aria-hidden style={{ width: 22, height: 22, flex: 'none', borderRadius: 999, background: a.swatch, border: '1px solid var(--border-strong)' }} />
+                <span className="truncate" style={{ flex: 1 }}>{a.name}</span>
+                {a.id === s.accent && <span className="faint" style={{ fontSize: 11 }}>current</span>}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <Toggle id="set-compact" label="Compact mode" help="Tighter spacing to fit more on screen." checked={s.compact} onChange={(v) => set({ compact: v })} />
-      <Toggle id="set-motion" label="Reduce motion" help="Turn off sliding and fading animations." checked={s.reduceMotion} onChange={(v) => set({ reduceMotion: v })} />
+      <div style={{ padding: '18px 0', borderBottom: '1px solid var(--hairline)' }}>
+        <div className="eyebrow" style={{ marginBottom: 12 }}>Preview{changed ? ' (not applied yet)' : ''}</div>
+        <div className="row" style={{ gap: 18, flexWrap: 'wrap', padding: 16, borderRadius: 16, background: light ? '#ffffff' : 'var(--bg)', border: '1px solid var(--border)', color: light ? '#121317' : 'var(--text)' }}>
+          <span aria-hidden style={{ width: 36, height: 36, borderRadius: 999, background: previewAccent }} />
+          <span style={{ fontWeight: 600 }}>{pending.name}</span>
+          <span aria-hidden style={{ minHeight: 40, padding: '0 16px', borderRadius: 999, background: previewAccent, color: light ? '#ffffff' : '#0e0f13', display: 'inline-flex', alignItems: 'center', fontSize: 13, fontWeight: 600 }}>▶ Play</span>
+          <div aria-hidden style={{ width: 200, height: 4, borderRadius: 999, background: light ? '#dde0e5' : 'var(--track)' }}>
+            <div style={{ width: '40%', height: 4, borderRadius: 999, background: previewAccent }} />
+          </div>
+        </div>
+        <div className="row" style={{ gap: 8, marginTop: 14 }}>
+          <button type="button" className="pill primary" disabled={!changed} onClick={() => set({ accent: pendingId })} style={{ opacity: changed ? 1 : 0.5 }}>Confirm</button>
+          <button type="button" className="pill" disabled={!changed} onClick={() => setPendingId(s.accent)} style={{ opacity: changed ? 1 : 0.5 }}>Cancel</button>
+          {!changed && <span className="muted" style={{ fontSize: 12 }}>Pick a colour, then confirm to apply it.</span>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -299,7 +358,7 @@ export default function SettingsPage() {
   const invitesCount = readLocal<string[]>('drift-invites', []).length;
   const tiles: { id: SectionId; icon: string; title: string; summary: string }[] = [
     { id: 'account', icon: 'home', title: 'Account', summary: settings.displayName ? `${settings.displayName}${settings.username ? ` · @${settings.username}` : ''}` : 'Name and connected accounts' },
-    { id: 'playback', icon: 'play', title: 'Playback', summary: `${settings.sourceOrder.map((s) => SOURCE_NAME[s].split(' ')[0]).join(' → ')} · crossfade ${settings.crossfadeSec}s` },
+    { id: 'playback', icon: 'play', title: 'Playback', summary: `${settings.sourceOrder.map((s) => SOURCE_NAME[s].split(' ')[0]).join(' → ')} · crossfade ${settings.crossfadeSec}s${settings.normalise ? ` · ${NORMALISE_LEVELS.find((l) => l.id === (settings.normaliseLevel ?? 'normal'))?.name.toLowerCase()} level` : ''}` },
     { id: 'smartflow', icon: 'similar', title: 'Smart Flow', summary: `${settings.autoFollow ? 'On' : 'Off'} · ${MODE_NAME[settings.flowMode]}` },
     { id: 'stats', icon: 'stats', title: 'Stats', summary: `Plays count after ${settings.countPlayAfterSec}s · device time zone` },
     { id: 'appearance', icon: 'settings', title: 'Appearance', summary: `Accent: ${accentName}` },

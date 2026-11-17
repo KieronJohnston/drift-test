@@ -18,14 +18,12 @@ export const defaultSettings: Settings = {
   displayName: '',
   username: '',
   accent: 'blue',
-  compact: false,
-  reduceMotion: false,
   sourceOrder: ['spotify', 'local', 'youtube'],
   enabledSources: { spotify: true, local: true, youtube: true },
   shuffleDefault: false,
   crossfadeSec: 0,
-  gapless: true,
   normalise: true,
+  normaliseLevel: 'normal',
   autoFollow: true,
   flowMode: 'balanced',
   playlistsSteer: true,
@@ -38,6 +36,13 @@ export const defaultSettings: Settings = {
 };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
+
+// Play recording: every time a song stops being the current song (it ended, you skipped, you clicked
+// another song, picked from Up next, started a playlist or a mood flow...) the outgoing song is
+// recorded once. `playInstance` increases each time a song (re)starts; `recordedInstance` makes
+// sure one listen is never recorded twice.
+let playInstance = 0;
+let recordedInstance = -1;
 const nowIso = () => new Date().toISOString();
 
 export interface DriftState {
@@ -98,6 +103,10 @@ export interface DriftState {
   enqueue: (trackId: string, reason?: string) => void;
   refillFlow: () => void;
   recordPlay: (trackId: string, msPlayed: number, skipped: boolean) => void;
+  /** Record the song that's currently playing (if listened to for ≥1s and not already recorded). */
+  recordCurrent: (reason?: 'ended' | 'skipped' | 'switched') => void;
+  /** Click a song in Up next: play it now, drop the songs before it, keep the ones after. */
+  playFromQueue: (index: number) => void;
   // ui/settings
   toggleNav: () => void;
   setPanelOpen: (open: boolean) => void;
@@ -200,6 +209,8 @@ export const useDrift = create<DriftState>()(
       togglePin: (playlistId) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === playlistId ? { ...p, pinned: !p.pinned } : p)) })),
 
       playTrack: (trackId, opts) => {
+        get().recordCurrent('switched');
+        playInstance++;
         const st = get();
         const prevId = st.currentId;
         let queue = opts?.queue ?? st.queue.filter((q) => q.trackId !== trackId);
@@ -251,11 +262,13 @@ export const useDrift = create<DriftState>()(
       togglePlay: () => set((s) => ({ isPlaying: s.currentId ? !s.isPlaying : false })),
 
       next: () => {
+        get().recordCurrent();
         const st = get();
-        if (st.repeat === 'one' && st.currentId) { set({ positionMs: 0, isPlaying: true }); return; }
+        if (st.repeat === 'one' && st.currentId) { playInstance++; set({ positionMs: 0, isPlaying: true }); return; }
         const [head, ...rest] = st.queue;
         if (!head) {
           if (st.repeat === 'all' && st.playingFromPlaylistId) { get().playPlaylist(st.playingFromPlaylistId); return; }
+          playInstance++; // pressing play again later counts as a new listen
           set({ isPlaying: false, positionMs: 0 });
           return;
         }
@@ -263,6 +276,8 @@ export const useDrift = create<DriftState>()(
       },
 
       prev: () => {
+        get().recordCurrent('switched');
+        playInstance++;
         const st = get();
         if (st.positionMs > 3000 || !st.history.length) { set({ positionMs: 0 }); return; }
         const prevId = st.history[st.history.length - 1];
@@ -315,10 +330,37 @@ export const useDrift = create<DriftState>()(
         set({ queue: [...st.queue, ...items] });
       },
 
+      recordCurrent: (reason) => {
+        const st = get();
+        if (!st.currentId || recordedInstance === playInstance) return;
+        const ms = st.positionMs;
+        if (ms < 1000) return;
+        const t = st.tracks[st.currentId];
+        const nearEnd = !!t && t.durationMs - ms < 5000;
+        const skipped = reason === 'ended' ? false : !nearEnd && ms < st.settings.countPlayAfterSec * 1000;
+        recordedInstance = playInstance;
+        get().recordPlay(st.currentId, ms, skipped);
+      },
+
+      playFromQueue: (index) => {
+        const st = get();
+        const item = st.queue[index];
+        if (!item) return;
+        get().playTrack(item.trackId, {
+          playlistId: st.playingFromPlaylistId ?? undefined,
+          queue: st.queue.slice(index + 1),
+          reason: item.reason,
+          keepMood: true,
+          advancing: true,
+        });
+      },
+
       recordPlay: (trackId, msPlayed, skipped) => {
         const st = get();
         const t = st.tracks[trackId];
-        if (!t || msPlayed < st.settings.countPlayAfterSec * 1000 && !skipped) return;
+        // Short listens are kept as skips (so skip rate is right); Stats only counts a "stream" once it passes
+        // the "count a play after" setting, but minutes always include them.
+        if (!t || msPlayed < 1000) return;
         const play: Play = {
           ts: nowIso(), ms_played: Math.round(msPlayed),
           master_metadata_track_name: t.title, master_metadata_album_artist_name: t.artist,
@@ -338,7 +380,14 @@ export const useDrift = create<DriftState>()(
       storage: createJSONStorage(() => idbStorage),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<DriftState>;
-        return { ...current, ...p, settings: { ...defaultSettings, ...(p.settings ?? {}) } };
+        // Start from the current defaults so new settings appear and removed ones (gapless, compact,
+        // reduceMotion) are dropped.
+        const saved = (p.settings ?? {}) as Partial<Settings> & Record<string, unknown>;
+        const settings = { ...defaultSettings };
+        for (const k of Object.keys(defaultSettings) as (keyof Settings)[]) {
+          if (k in saved && saved[k] !== undefined) (settings as Record<string, unknown>)[k] = saved[k];
+        }
+        return { ...current, ...p, settings };
       },
       partialize: (s) => ({
         tracks: s.tracks, playlists: s.playlists, plays: s.plays, usingSample: s.usingSample,

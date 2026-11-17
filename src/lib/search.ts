@@ -1,5 +1,5 @@
 // Library search: case- and accent-insensitive, prefix and whole-word matches rank higher.
-import type { Playlist, Track } from '../types';
+import type { Play, Playlist, Track } from '../types';
 
 export function normalise(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -118,4 +118,29 @@ export function pickMoodSeed(mood: Mood, tracks: Track[]): Track | null {
   }).sort((a, b) => a.d - b.d);
   const top = scored.slice(0, 5);
   return top[Math.floor(Math.random() * top.length)].t;
+}
+
+/* ---------- Search page "before you type" helpers ---------- */
+
+
+/** Artists the user plays most, by number of plays. */
+export function topArtistsFromPlays(plays: Play[], limit = 8): { name: string; plays: number }[] {
+  const counts = new Map<string, number>();
+  for (const p of plays) {
+    const a = p.master_metadata_album_artist_name;
+    if (a) counts.set(a, (counts.get(a) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name, n]) => ({ name, plays: n }));
+}
+
+/** Genres weighted by how often the user plays songs tagged with them. */
+export function topGenresFromPlays(plays: Play[], tracks: Record<string, Track>, limit = 12): string[] {
+  const byName = new Map<string, Track>();
+  for (const t of Object.values(tracks)) byName.set(`${t.title}|${t.artist}`.toLowerCase(), t);
+  const counts = new Map<string, number>();
+  for (const p of plays) {
+    const t = (p.trackId && tracks[p.trackId]) || byName.get(`${p.master_metadata_track_name}|${p.master_metadata_album_artist_name}`.toLowerCase());
+    for (const g of t?.genres ?? []) counts.set(g, (counts.get(g) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([g]) => g);
 }

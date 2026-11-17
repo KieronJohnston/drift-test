@@ -8,6 +8,8 @@ export interface AudioFeatures {
   energy?: number;
   valence?: number; // mood: 0 = sad/dark, 1 = happy/bright
   danceability?: number;
+  /** Average loudness in dB (negative, e.g. -7), from song analysis. Used by "Normalise volume". */
+  loudness?: number;
 }
 
 export interface Track {
@@ -27,6 +29,8 @@ export interface Track {
   explicit?: boolean;
   /** When Drift last asked ReccoBeats / Last.fm about this song (so failures aren't retried every launch). */
   featuresCheckedAt?: string;
+  /** Version of the sound lookup (2 = includes loudness). */
+  featuresV?: number;
   genresCheckedAt?: string;
   /** Hue 0..360 used for the generated placeholder cover. */
   hue: number;
@@ -78,14 +82,13 @@ export interface Settings {
   displayName: string;
   username: string;
   accent: AccentName;
-  compact: boolean;
-  reduceMotion: boolean;
   sourceOrder: Source[];
   enabledSources: Record<Source, boolean>;
   shuffleDefault: boolean;
   crossfadeSec: number;
-  gapless: boolean;
   normalise: boolean;
+  /** Target loudness when normalise is on. */
+  normaliseLevel: 'quiet' | 'normal' | 'loud';
   autoFollow: boolean;
   flowMode: FlowMode;
   playlistsSteer: boolean;

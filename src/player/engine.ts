@@ -12,7 +12,7 @@ import * as sp from './spotifyPlayer';
 import * as yt from './youtubePlayer';
 import type { Source, Track } from '../types';
 import { enrichLibrary } from '../lib/enrich';
-import { perceptualGain } from './volume';
+import { perceptualGain, normaliseGain } from './volume';
 
 export type PlaybackMode = 'local' | 'spotify' | 'youtube' | 'preview' | 'none';
 
@@ -36,7 +36,14 @@ let skipping = false;
 const FADE_IN_CAP_MS = 3000; // fade-in is capped: long fade-ins make the start of songs feel lost
 
 function outputGain(): number {
-  return perceptualGain(useDrift.getState().volume) * fadeMul;
+  const s = useDrift.getState();
+  let g = perceptualGain(s.volume) * fadeMul;
+  if (s.settings.normalise) {
+    const t = currentTrack();
+    g *= normaliseGain(s.settings.normaliseLevel ?? 'normal', t?.features?.loudness);
+  }
+  // Players can't go above full scale.
+  return Math.max(0, Math.min(1, g));
 }
 
 /** Push the current gain to whichever player is active. */
@@ -124,8 +131,8 @@ function finishTrack(skipped: boolean) {
   lastFinishAt = now;
   fadeInPending = !skipped && useDrift.getState().settings.crossfadeSec > 0;
   const s = useDrift.getState();
-  if (s.currentId) s.recordPlay(s.currentId, s.positionMs, skipped);
-  s.next();
+  if (!skipped) s.recordCurrent('ended');
+  s.next(); // next() records the outgoing song (once) if it wasn't already
 }
 
 async function startYouTube(t: Track, startMs: number, autoplay: boolean) {
@@ -167,8 +174,13 @@ export function startEngine() {
     const s = useDrift.getState();
     const t = currentTrack();
     if (!t || playbackModeFor(t) !== 'spotify' || st.uri !== t.spotifyUri) return;
+    if (st.ended) {
+      // Spotify reports the end as "paused at 0:00"; keep the listened length so the play is recorded.
+      s.setPosition(Math.max(s.positionMs, t.durationMs));
+      finishTrack(false);
+      return;
+    }
     s.setPosition(st.positionMs);
-    if (st.ended) finishTrack(false);
   });
 
   yt.onState((u) => {
@@ -256,14 +268,114 @@ export function startEngine() {
   };
 
   let prev = { id: useDrift.getState().currentId, playing: useDrift.getState().isPlaying, vol: useDrift.getState().volume };
+  let prevNorm = '';
   useDrift.subscribe((s) => {
     if (s.currentId !== prev.id || s.isPlaying !== prev.playing || s.volume !== prev.vol) {
       prev = { id: s.currentId, playing: s.isPlaying, vol: s.volume };
       sync();
     }
+    // Normalise setting or the current song's loudness changed: re-apply the gain.
+    const t = s.currentId ? s.tracks[s.currentId] : null;
+    const norm = `${s.settings.normalise}|${s.settings.normaliseLevel}|${t?.features?.loudness ?? ''}`;
+    if (norm !== prevNorm) { prevNorm = norm; applyGain(); }
   });
   window.setInterval(crossfadeTick, 100);
+  setupMediaKeys();
   sync();
+}
+
+// ---- Keyboard / headphone media keys ----
+// Hardware play/pause/next/previous keys reach the page through the Media Session API, but Chrome
+// only routes them to a tab that is playing media itself. Local files play through our <audio>
+// element; Spotify (SDK), YouTube (iframe) and preview mode don't, so while those play we loop a
+// silent clip in a hidden <audio> element so Chrome treats Drift as the active media tab.
+let keepAlive: HTMLAudioElement | null = null;
+let lastMediaKeyAt = 0;
+
+function silentWavUrl(): string {
+  const rate = 8000, samples = rate; // 1 second of silence, 8-bit mono
+  const buf = new ArrayBuffer(44 + samples);
+  const v = new DataView(buf);
+  const w = (o: number, str: string) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + samples, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  w(36, 'data'); v.setUint32(40, samples, true);
+  for (let i = 0; i < samples; i++) v.setUint8(44 + i, 128); // 128 = silence for 8-bit PCM
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+
+function syncKeepAlive() {
+  const s = useDrift.getState();
+  const mode = playbackModeFor(currentTrack());
+  const need = s.isPlaying && mode !== 'local' && mode !== 'none';
+  if (need) {
+    if (!keepAlive) {
+      keepAlive = new Audio(silentWavUrl());
+      keepAlive.loop = true;
+      keepAlive.volume = 0.01;
+    }
+    if (keepAlive.paused) void keepAlive.play().catch(() => undefined); // retried on the next click/key
+  } else if (keepAlive && !keepAlive.paused) {
+    keepAlive.pause();
+  }
+}
+
+function mediaKey(action: 'play' | 'pause' | 'toggle' | 'next' | 'prev') {
+  const now = Date.now();
+  if (now - lastMediaKeyAt < 250) return; // a key can arrive both as a media-session action and a keydown
+  lastMediaKeyAt = now;
+  const s = useDrift.getState();
+  if (action === 'next') skipNext();
+  else if (action === 'prev') s.prev();
+  else if (action === 'toggle') s.togglePlay();
+  else if (action === 'play' && !s.isPlaying) s.togglePlay();
+  else if (action === 'pause' && s.isPlaying) s.togglePlay();
+}
+
+function setupMediaKeys() {
+  const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
+  const handle = (a: MediaSessionAction, fn: MediaSessionActionHandler) => { try { ms?.setActionHandler(a, fn); } catch { /* unsupported action */ } };
+  handle('play', () => mediaKey('play'));
+  handle('pause', () => mediaKey('pause'));
+  handle('nexttrack', () => mediaKey('next'));
+  handle('previoustrack', () => mediaKey('prev'));
+  handle('seekto', (d) => { if (d.seekTime != null) seekTo(d.seekTime * 1000); });
+  handle('seekbackward', (d) => seekTo(Math.max(0, useDrift.getState().positionMs - (d.seekOffset ?? 10) * 1000)));
+  handle('seekforward', (d) => seekTo(useDrift.getState().positionMs + (d.seekOffset ?? 10) * 1000));
+
+  // Fallback for keyboards that send media keys as key events.
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'MediaTrackNext') mediaKey('next');
+    else if (e.key === 'MediaTrackPrevious') mediaKey('prev');
+    else if (e.key === 'MediaPlayPause') mediaKey('toggle');
+    else return;
+    e.preventDefault();
+  });
+  // Retry the keep-alive on any user gesture (browsers block audio before the first click).
+  window.addEventListener('pointerdown', () => syncKeepAlive(), { capture: true });
+
+  let lastId: string | null = null;
+  let lastPosPush = 0;
+  const update = () => {
+    const s = useDrift.getState();
+    const t = currentTrack();
+    syncKeepAlive();
+    if (!ms) return;
+    if (t && t.id !== lastId && 'MediaMetadata' in window) {
+      ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album });
+    }
+    lastId = t?.id ?? null;
+    if (!t) ms.metadata = null;
+    ms.playbackState = !t ? 'none' : s.isPlaying ? 'playing' : 'paused';
+    const now = Date.now();
+    if (t && now - lastPosPush > 1000) {
+      lastPosPush = now;
+      try { ms.setPositionState({ duration: Math.max(1, t.durationMs / 1000), position: Math.min(t.durationMs, s.positionMs) / 1000, playbackRate: 1 }); } catch { /* ignore */ }
+    }
+  };
+  useDrift.subscribe(update);
+  update();
 }
 
 function currentTrack(): Track | null {
@@ -286,7 +398,7 @@ export function seekTo(ms: number) {
 export function skipNext() {
   if (skipping) return;
   const s = useDrift.getState();
-  if (s.currentId) s.recordPlay(s.currentId, s.positionMs, s.positionMs < 30000);
+  s.recordCurrent('skipped'); // recorded now, at the real position, before the fade
   fadeInPending = false;
   const mode = playbackModeFor(currentTrack());
   const audible = s.isPlaying && (mode === 'local' || mode === 'spotify' || (mode === 'youtube' && ytActive));

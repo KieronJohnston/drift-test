@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { Cover, EmptyState, SourceBadge, TrackCover, formatMs } from '../components/ui';
-import { MOODS, getRecentSearches, pickMoodSeed, pushRecentSearch, saveRecentSearches, type Mood } from '../lib/search';
+import { MOODS, getRecentSearches, pickMoodSeed, pushRecentSearch, saveRecentSearches, topArtistsFromPlays, topGenresFromPlays, type Mood } from '../lib/search';
 import { promptText, toast } from '../components/Dialog';
 import { ensureInStore, useCatalogSearch } from '../lib/catalog';
 import { hasApiKey } from '../lib/youtube/match';
@@ -17,6 +17,9 @@ export default function SearchPage() {
   const [input, setInput] = useState(q);
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [dropOpen, setDropOpen] = useState(false);
+  const [active, setActive] = useState(-1);
 
   const tracksMap = useDrift((s) => s.tracks);
   const plays = useDrift((s) => s.plays);
@@ -56,16 +59,52 @@ export default function SearchPage() {
 
   const removeRecent = (r: string) => { const list = recent.filter((x) => x !== r); setRecent(list); saveRecentSearches(list); };
 
+  // Recent-searches dropdown: shows on focus; filters while typing.
+  const suggestions = useMemo(() => {
+    const t = input.trim().toLowerCase();
+    return (t ? recent.filter((r) => r.toLowerCase().includes(t) && r.toLowerCase() !== t) : recent).slice(0, 8);
+  }, [recent, input]);
+  const showDrop = dropOpen && suggestions.length > 0;
+  useEffect(() => { setActive(-1); }, [input, dropOpen]);
+  useEffect(() => {
+    if (!dropOpen) return;
+    const close = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setDropOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [dropOpen]);
+  const runSearch = (v: string) => {
+    setInput(v);
+    setParams(v ? { q: v } : {}, { replace: true });
+    if (v.trim()) setRecent(pushRecentSearch(v));
+    setDropOpen(false);
+  };
+  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' && suggestions.length) { e.preventDefault(); setDropOpen(true); setActive((a) => (a + 1) % suggestions.length); }
+    else if (e.key === 'ArrowUp' && suggestions.length) { e.preventDefault(); setActive((a) => (a <= 0 ? suggestions.length - 1 : a - 1)); }
+    else if (e.key === 'Escape') { setDropOpen(false); }
+    else if (e.key === 'Enter') {
+      if (showDrop && active >= 0) { e.preventDefault(); runSearch(suggestions[active]); }
+      else if (input.trim()) { setRecent(pushRecentSearch(input)); setDropOpen(false); }
+    }
+  };
+
+  const topArtists = useMemo(() => topArtistsFromPlays(plays, 8), [plays]);
+  const topGenres = useMemo(() => topGenresFromPlays(plays, tracksMap, 12), [plays, tracksMap]);
+  const artistHue = (name: string) => { let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0; return h % 360; };
+
   return (
     <div className="page">
       <h1 className="sr-only">Search</h1>
-      <div style={{ position: 'relative', maxWidth: 720 }}>
+      <div ref={boxRef} style={{ position: 'relative', maxWidth: 720 }}>
         <label htmlFor="search-box" className="sr-only">Search</label>
         <span style={{ position: 'absolute', left: 20, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', display: 'flex' }}><Icon name="search" /></span>
         <input
           id="search-box" ref={inputRef} type="search" className="input" value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && input.trim()) setRecent(pushRecentSearch(input)); }}
+          onChange={(e) => { setInput(e.target.value); setDropOpen(true); }}
+          onFocus={() => setDropOpen(true)}
+          onKeyDown={onSearchKey}
+          role="combobox" aria-expanded={showDrop} aria-controls="recent-searches" aria-autocomplete="list"
+          aria-activedescendant={showDrop && active >= 0 ? `recent-${active}` : undefined}
           placeholder="Search any song, artist or album…"
           style={{ minHeight: 56, fontSize: 16, padding: '0 52px 0 52px' }}
         />
@@ -75,6 +114,32 @@ export default function SearchPage() {
             <Icon name="close" size={16} />
           </button>
         )}
+        {showDrop && (
+          <div style={{ position: 'absolute', left: 0, right: 0, top: 'calc(100% + 6px)', zIndex: 40, background: 'var(--bg-raised)', border: '1px solid var(--border)', borderRadius: 18, padding: 6, boxShadow: '0 16px 40px rgba(0,0,0,0.35)' }}>
+            <div className="row" style={{ justifyContent: 'space-between', padding: '6px 12px 4px' }}>
+              <span className="eyebrow">Recent searches</span>
+              <button type="button" className="link" onMouseDown={(e) => e.preventDefault()} onClick={() => { setRecent([]); saveRecentSearches([]); }}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 12 }}>Clear all</button>
+            </div>
+            <ul id="recent-searches" role="listbox" aria-label="Recent searches" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {suggestions.map((r, i) => (
+                <li key={r} id={`recent-${i}`} role="option" aria-selected={i === active}
+                  style={{ display: 'flex', alignItems: 'center', gap: 10, borderRadius: 12, background: i === active ? 'var(--accent-soft)' : 'transparent' }}
+                  onMouseEnter={() => setActive(i)}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => runSearch(r)} tabIndex={-1}
+                    style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, border: 'none', background: 'transparent', cursor: 'pointer', padding: '10px 12px', textAlign: 'left', fontSize: 14, minWidth: 0 }}>
+                    <span className="muted" style={{ display: 'flex' }}><Icon name="search" size={14} /></span>
+                    <span className="truncate">{r}</span>
+                  </button>
+                  <button type="button" className="icon-btn sm" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => removeRecent(r)}
+                    aria-label={`Remove ${r} from recent searches`} style={{ width: 28, height: 28, marginRight: 6 }}>
+                    <Icon name="close" size={12} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
       <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
         Searching every song on Spotify{hasApiKey() ? ' and YouTube' : ''}
@@ -82,23 +147,39 @@ export default function SearchPage() {
 
       {!q.trim() && (
         <>
-          <section className="section" aria-label="Recent searches">
+          <section className="section" aria-label="Artists you play most">
             <div className="section-head">
-              <h2>Recent searches</h2>
-              {recent.length > 0 && <button type="button" className="pill sm" onClick={() => { setRecent([]); saveRecentSearches([]); }}>Clear all</button>}
+              <h2>Artists you play most</h2>
+              <span className="muted" style={{ fontSize: 12 }}>Tap one to search their songs</span>
             </div>
-            {recent.length ? (
-              <div className="tabs">
-                {recent.map((r) => (
-                  <span key={r} className="pill sm" style={{ paddingRight: 4 }}>
-                    <button type="button" onClick={() => setInput(r)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0 }}>{r}</button>
-                    <button type="button" className="icon-btn sm" aria-label={`Remove ${r} from recent searches`} onClick={() => removeRecent(r)} style={{ width: 24, height: 24 }}>
-                      <Icon name="close" size={12} />
-                    </button>
-                  </span>
+            {topArtists.length ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 20 }}>
+                {topArtists.map((a) => (
+                  <button key={a.name} type="button" onClick={() => runSearch(`artist:"${a.name}"`)} aria-label={`Search songs by ${a.name}`}
+                    style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <Cover hue={artistHue(a.name)} label={a.name} fill round />
+                    <div style={{ width: '100%', textAlign: 'center', minWidth: 0 }}>
+                      <div className="truncate" style={{ fontSize: 13, fontWeight: 600 }}>{a.name}</div>
+                      <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{a.plays.toLocaleString()} plays</div>
+                    </div>
+                  </button>
                 ))}
               </div>
-            ) : <div className="muted" style={{ fontSize: 13 }}>Your searches will show up here.</div>}
+            ) : <div className="muted" style={{ fontSize: 13 }}>Listen for a while and the artists you play most will show up here.</div>}
+          </section>
+
+          <section className="section" aria-label="Your top genres">
+            <div className="section-head">
+              <h2>Your top genres</h2>
+              <span className="muted" style={{ fontSize: 12 }}>From what you listen to</span>
+            </div>
+            {topGenres.length ? (
+              <div className="tabs" style={{ gap: 8 }}>
+                {topGenres.map((g) => (
+                  <button key={g} type="button" className="pill" onClick={() => runSearch(`genre:"${g}"`)} style={{ textTransform: 'capitalize' }}>{g}</button>
+                ))}
+              </div>
+            ) : <div className="muted" style={{ fontSize: 13 }}>Your top genres appear once songs have been analysed (Import &amp; Connect › Song analysis) and you've listened a bit.</div>}
           </section>
 
           <section className="section" aria-label="Browse by mood">

@@ -39,6 +39,9 @@ function Sidebar() {
         </NavLink>
       ))}
       <div style={{ marginTop: 'auto' }} />
+      <NavLink to="/account" style={linkStyle} aria-label={collapsed ? 'Account' : undefined} title={collapsed ? 'Account' : undefined}>
+        <Icon name="user" />{!collapsed && <span>Account</span>}
+      </NavLink>
       <NavLink to="/settings" style={linkStyle} aria-label={collapsed ? 'Settings' : undefined} title={collapsed ? 'Settings' : undefined}>
         <Icon name="settings" />{!collapsed && <span>Settings</span>}
       </NavLink>
@@ -78,9 +81,11 @@ function NowPlayingPanel() {
   const queue = useDrift((s) => s.queue);
   const tracks = useDrift((s) => s.tracks);
   const setPanelOpen = useDrift((s) => s.setPanelOpen);
+  const playFromQueue = useDrift((s) => s.playFromQueue);
   const fromPl = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId));
   return (
     <aside aria-label="Now playing" style={{ width: 'var(--panel-w)', flex: 'none', borderLeft: '1px solid var(--hairline)', padding: '28px 24px 32px', display: 'flex', flexDirection: 'column', gap: 18, overflowY: 'auto' }}>
+      <style>{'.queue-row:hover,.queue-row:focus-visible{background:var(--accent-soft)!important}'}</style>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2 style={{ fontSize: 14 }}>Now playing</h2>
         <div className="row" style={{ gap: 8 }}>
@@ -124,13 +129,14 @@ function NowPlayingPanel() {
               const qt = tracks[q.trackId];
               if (!qt) return null;
               return (
-                <div key={`${q.trackId}-${i}`} className="row" style={{ gap: 10, padding: '8px 0', borderBottom: '1px solid var(--hairline)' }}>
+                <button key={`${q.trackId}-${i}`} type="button" className="queue-row" onClick={() => playFromQueue(i)} aria-label={`Play ${qt.title} by ${qt.artist} now`} title="Play now"
+                  style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 6px', margin: '0 -6px', border: 'none', borderBottom: '1px solid var(--hairline)', borderRadius: 8, background: 'transparent', cursor: 'pointer', textAlign: 'left', boxSizing: 'content-box' }}>
                   <TrackCover track={qt} size={32} />
-                  <div style={{ minWidth: 0 }}>
-                    <div className="truncate" style={{ fontSize: 13, fontWeight: 600 }}>{qt.title}</div>
-                    <div className="truncate muted" style={{ fontSize: 11 }}>{qt.artist} · {q.reason}</div>
-                  </div>
-                </div>
+                  <span style={{ minWidth: 0, display: 'block' }}>
+                    <span className="truncate" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>{qt.title}</span>
+                    <span className="truncate muted" style={{ display: 'block', fontSize: 11 }}>{qt.artist} · {q.reason}</span>
+                  </span>
+                </button>
               );
             })}
             {!queue.length && <div className="muted" style={{ fontSize: 12 }}>Smart Flow will fill this as you listen.</div>}

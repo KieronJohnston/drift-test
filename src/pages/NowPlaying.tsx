@@ -67,8 +67,7 @@ function LyricsTab() {
 function QueueTab() {
   const queue = useDrift((s) => s.queue);
   const tracks = useDrift((s) => s.tracks);
-  const playTrack = useDrift((s) => s.playTrack);
-  const playlistId = useDrift((s) => s.playingFromPlaylistId);
+  const playFromQueue = useDrift((s) => s.playFromQueue);
   const fromPl = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId));
   if (!queue.length) return <div className="muted" style={{ fontSize: 14 }}>Nothing queued yet. Smart Flow fills this as you listen.</div>;
   const playlistItems = queue.map((q, i) => ({ q, i })).filter(({ q }) => q.from !== 'flow');
@@ -77,9 +76,9 @@ function QueueTab() {
     const t = tracks[q.trackId];
     if (!t) return null;
     return (
-      <button key={`${q.trackId}-${i}`} type="button" onClick={() => playTrack(t.id, { playlistId: playlistId ?? undefined, queue: queue.slice(i + 1) })}
-        style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '10px 0', border: 'none', borderBottom: '1px solid var(--hairline)', background: 'transparent', cursor: 'pointer', textAlign: 'left' }}
-        aria-label={`Play ${t.title}`}>
+      <button key={`${q.trackId}-${i}`} type="button" className="queue-row" onClick={() => playFromQueue(i)} title="Play now"
+        style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '10px 8px', border: 'none', borderBottom: '1px solid var(--hairline)', borderRadius: 10, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}
+        aria-label={`Play ${t.title} by ${t.artist} now`}>
         <TrackCover track={t} size={40} />
         <span style={{ minWidth: 0, flex: 1 }}>
           <span className="truncate" style={{ display: 'block', fontWeight: 600 }}>{t.title}</span>
@@ -91,6 +90,7 @@ function QueueTab() {
   };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <style>{'.queue-row:hover,.queue-row:focus-visible{background:var(--accent-soft)!important}'}</style>
       {playlistItems.length > 0 && (
         <div>
           <div className="eyebrow" style={{ marginBottom: 4 }}>{fromPl ? `From ${fromPl.name}` : 'Queued by you'}</div>
