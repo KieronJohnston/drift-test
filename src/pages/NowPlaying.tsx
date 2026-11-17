@@ -188,7 +188,7 @@ export default function NowPlayingPage() {
               <div style={{ width: '100%', maxWidth: 460 }}><TrackCover track={t} fill radius="40px" /></div>
               <div style={{ textAlign: 'center' }}>
                 <h1 style={{ fontSize: 34 }}>{t.title}</h1>
-                <div className="muted" style={{ fontSize: 16, marginTop: 8 }}>{t.artist} · {t.album}</div>
+                <div className="muted" style={{ fontSize: 16, marginTop: 8 }}><Link to={`/artist?name=${encodeURIComponent(t.artist)}`} style={{ color: 'inherit' }}>{t.artist}</Link> · {t.album}</div>
                 <div className="row" style={{ justifyContent: 'center', gap: 6, marginTop: 10, fontSize: 12 }}>
                   <span className="muted">via</span><SourceBadge source={t.sources[0]} />
                 </div>

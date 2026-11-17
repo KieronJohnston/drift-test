@@ -179,3 +179,49 @@ export async function saveTrack(uriOrId: string): Promise<void> {
 export async function removeSavedTrack(uriOrId: string): Promise<void> {
   await spotifyFetch<void>(`/me/tracks?ids=${encodeURIComponent(idFromUri(uriOrId))}`, { method: 'DELETE' });
 }
+
+/* ---------- Artist & album pages ----------
+   Development-mode apps (Feb 2026): artist top tracks and batch lookups are removed, so artist pages
+   use GET /artists/{id}, GET /artists/{id}/albums (paged 10 at a time) and catalogue search for songs. */
+
+export interface SpSimpleAlbum {
+  id: string; name: string; images?: SpImage[]; release_date?: string; total_tracks?: number;
+  album_type?: string; album_group?: string; artists?: SpArtistLite[];
+}
+export interface SpAlbumTrack { id: string | null; uri: string; name: string; duration_ms: number; explicit: boolean; track_number?: number; disc_number?: number; artists: SpArtistLite[] }
+export interface SpAlbumFull extends SpSimpleAlbum { tracks?: Paging<SpAlbumTrack> }
+
+export function getArtist(id: string): Promise<SpArtist> {
+  return spotifyFetch<SpArtist>(`/artists/${encodeURIComponent(id)}`);
+}
+
+export async function getArtistAlbums(id: string, offset = 0): Promise<{ items: SpSimpleAlbum[]; hasMore: boolean }> {
+  const params = new URLSearchParams({ include_groups: 'album,single', limit: '10', offset: String(offset) });
+  const res = await spotifyFetch<Paging<SpSimpleAlbum>>(`/artists/${encodeURIComponent(id)}/albums?${params}`);
+  const items = (res?.items ?? []).filter(Boolean);
+  return { items, hasMore: !!res?.next && offset + items.length < (res?.total ?? 0) };
+}
+
+/** Full album including every track (follows the tracks paging). */
+export async function getAlbum(id: string): Promise<SpAlbumFull> {
+  const album = await spotifyFetch<SpAlbumFull>(`/albums/${encodeURIComponent(id)}`);
+  const tracks = album.tracks;
+  if (tracks?.next) {
+    let next: string | null = tracks.next;
+    while (next) {
+      const page: Paging<SpAlbumTrack> = await spotifyFetch<Paging<SpAlbumTrack>>(next);
+      tracks.items.push(...(page.items ?? []));
+      next = page.next;
+    }
+  }
+  return album;
+}
+
+/** Find an artist by name: exact (case-insensitive) match among the first results, else the first result. */
+export async function searchArtistByName(name: string): Promise<SpArtist | null> {
+  const params = new URLSearchParams({ q: name, type: 'artist', limit: '5' });
+  const res = await spotifyFetch<{ artists?: Paging<SpArtist> }>(`/search?${params}`);
+  const items = (res?.artists?.items ?? []).filter(Boolean);
+  const lower = name.trim().toLowerCase();
+  return items.find((a) => a.name.toLowerCase() === lower) ?? items[0] ?? null;
+}

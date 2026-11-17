@@ -408,6 +408,7 @@ function ArtistDetail({ name, tracks, agg, byTrack }: { name: string; tracks: Tr
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             {top && <button type="button" className="pill primary" onClick={() => playTrack(top.id, { queue: sorted.slice(1).map((t) => ({ trackId: t.id, reason: `more ${name}`, from: 'manual' as const })) })}><Icon name="play" size={14} /> Play</button>}
             {top && <Link to={`/similar?seed=${encodeURIComponent(top.id)}`} className="pill">Find similar</Link>}
+            <Link to={`/artist?name=${encodeURIComponent(name)}`} className="pill">See all their songs &amp; albums</Link>
           </div>
         </div>
       </div>

@@ -1,12 +1,12 @@
 // Search: the whole catalogue (Spotify, plus YouTube when a key is set), not the user's library.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
-import { Cover, EmptyState, SourceBadge, TrackCover, artistArt, formatMs } from '../components/ui';
+import { Cover, EmptyState, artistArt } from '../components/ui';
+import { CatalogRow } from '../components/CatalogRow';
 import { MOODS, getRecentSearches, pickMoodSeed, pushRecentSearch, saveRecentSearches, topArtistsFromPlays, topGenresFromPlays, type Mood } from '../lib/search';
-import { promptText, toast } from '../components/Dialog';
-import { ensureInStore, useCatalogSearch } from '../lib/catalog';
+import { useCatalogSearch } from '../lib/catalog';
 import { hasApiKey } from '../lib/youtube/match';
 import type { Track } from '../types';
 import { MOOD_TARGETS } from '../lib/smartflow';
@@ -14,6 +14,9 @@ import { MOOD_TARGETS } from '../lib/smartflow';
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  // Genre chips search Spotify's genre filter while the box shows just the genre name.
+  const isGenre = params.get('as') === 'genre';
+  const navigate = useNavigate();
   const [input, setInput] = useState(q);
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
@@ -72,11 +75,17 @@ export default function SearchPage() {
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, [dropOpen]);
-  const runSearch = (v: string) => {
-    setInput(v);
-    setParams(v ? { q: v } : {}, { replace: true });
-    if (v.trim()) setRecent(pushRecentSearch(v));
+  const runSearch = (raw: string, mode?: 'genre') => {
     setDropOpen(false);
+    // Older saved searches used filter syntax; turn them into the right destination instead of showing it.
+    const d = describeQuery(raw);
+    if (d.kind === 'Artist') { navigate(`/artist?name=${encodeURIComponent(d.label)}`); return; }
+    let v = raw;
+    if (d.kind === 'Album') v = raw.match(/album:"([^"]+)"/i)?.[1] ?? d.label;
+    if (d.kind === 'Genre') { v = d.label.toLowerCase(); mode = 'genre'; }
+    setInput(v);
+    setParams(v ? (mode ? { q: v, as: mode } : { q: v }) : {}, { replace: true });
+    if (v.trim()) setRecent(pushRecentSearch(v));
   };
   const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' && suggestions.length) { e.preventDefault(); setDropOpen(true); setActive((a) => (a + 1) % suggestions.length); }
@@ -151,12 +160,12 @@ export default function SearchPage() {
           <section className="section" aria-label="Artists you play most">
             <div className="section-head">
               <h2>Artists you play most</h2>
-              <span className="muted" style={{ fontSize: 12 }}>Tap one to search their songs</span>
+              <span className="muted" style={{ fontSize: 12 }}>Tap one to see their songs and albums</span>
             </div>
             {topArtists.length ? (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 20 }}>
                 {topArtists.map((a) => (
-                  <button key={a.name} type="button" onClick={() => runSearch(`artist:"${a.name}"`)} aria-label={`Search songs by ${a.name}`}
+                  <button key={a.name} type="button" onClick={() => navigate(`/artist?name=${encodeURIComponent(a.name)}`)} aria-label={`Open ${a.name}`}
                     style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, minWidth: 0 }}>
                     <Cover hue={artistHue(a.name)} label={a.name} src={artistArt(a.name, tracks, plays)} fill round />
                     <div style={{ width: '100%', textAlign: 'center', minWidth: 0 }}>
@@ -177,7 +186,7 @@ export default function SearchPage() {
             {topGenres.length ? (
               <div className="tabs" style={{ gap: 8 }}>
                 {topGenres.map((g) => (
-                  <button key={g} type="button" className="pill" onClick={() => runSearch(`genre:"${g}"`)} style={{ textTransform: 'capitalize' }}>{g}</button>
+                  <button key={g} type="button" className="pill" onClick={() => runSearch(g, 'genre')} style={{ textTransform: 'capitalize' }}>{g}</button>
                 ))}
               </div>
             ) : <div className="muted" style={{ fontSize: 13 }}>Your top genres appear once songs have been analysed (Import &amp; Connect › Song analysis) and you've listened a bit.</div>}
@@ -214,7 +223,7 @@ export default function SearchPage() {
       )}
 
       {q.trim() && (
-        <CatalogResults q={q} setQuery={(v) => { setInput(v); setParams({ q: v }, { replace: true }); }} />
+        <CatalogResults q={isGenre ? `genre:"${q}"` : q} label={q} />
       )}
     </div>
   );
@@ -222,8 +231,9 @@ export default function SearchPage() {
 
 /* ---------------- catalogue results ---------------- */
 
-function CatalogResults({ q, setQuery }: { q: string; setQuery: (v: string) => void }) {
+function CatalogResults({ q, label }: { q: string; label: string }) {
   const r = useCatalogSearch(q);
+  const navigate = useNavigate();
   if (r.status === 'not-connected') {
     return (
       <div style={{ marginTop: 24 }}>
@@ -237,7 +247,7 @@ function CatalogResults({ q, setQuery }: { q: string; setQuery: (v: string) => v
   if (r.status === 'loading' || r.status === 'idle') return <div className="muted" role="status" style={{ marginTop: 28, fontSize: 13 }}>Searching…</div>;
   if (r.status === 'error') return <div style={{ marginTop: 24 }}><EmptyState title="Search didn't work" body={r.error ?? 'Try again in a moment.'} /></div>;
   if (!r.tracks.length && !r.artists.length && !r.albums.length && !r.youtube.length) {
-    return <div style={{ marginTop: 24 }}><EmptyState title={`No results for “${q}”`} body="Try a different spelling, or search by artist or album." /></div>;
+    return <div style={{ marginTop: 24 }}><EmptyState title={`No results for “${label}”`} body="Try a different spelling, or search by artist or album." /></div>;
   }
   return (
     <>
@@ -259,7 +269,7 @@ function CatalogResults({ q, setQuery }: { q: string; setQuery: (v: string) => v
           <div className="section-head"><h2>Artists</h2></div>
           <div className="grid-tiles">
             {r.artists.slice(0, 6).map((a) => (
-              <button key={a.id} type="button" onClick={() => setQuery(`artist:"${a.name}"`)} aria-label={`Show songs by ${a.name}`}
+              <button key={a.id} type="button" onClick={() => navigate(`/artist/${a.id}`)} aria-label={`Open ${a.name}`}
                 style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' }}>
                 <div style={{ width: '100%', maxWidth: 140 }}><Cover hue={a.hue} label={a.name} src={a.image} fill radius="999px" /></div>
                 <div className="truncate" style={{ fontWeight: 600, maxWidth: '100%' }}>{a.name}</div>
@@ -275,7 +285,7 @@ function CatalogResults({ q, setQuery }: { q: string; setQuery: (v: string) => v
           <div className="section-head"><h2>Albums</h2></div>
           <div className="grid-tiles">
             {r.albums.slice(0, 6).map((a) => (
-              <button key={a.id} type="button" onClick={() => setQuery(`album:"${a.name}"${a.artist ? ` artist:"${a.artist}"` : ''}`)} aria-label={`Show songs from ${a.name}`}
+              <button key={a.id} type="button" onClick={() => navigate(`/album/${a.id}`)} aria-label={`Open ${a.name}`}
                 style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left' }}>
                 <Cover hue={a.hue} label={a.name} src={a.image} fill radius="var(--radius-card)" />
                 <div className="truncate" style={{ fontWeight: 600 }}>{a.name}</div>
@@ -297,86 +307,6 @@ function YouTubeSection({ tracks }: { tracks: Track[] }) {
       <div className="section-head"><h2>From YouTube</h2><span className="muted" style={{ fontSize: 12 }}>For songs that aren't on Spotify</span></div>
       {tracks.map((t) => <CatalogRow key={t.id} track={t} />)}
     </section>
-  );
-}
-
-function CatalogRow({ track }: { track: Track }) {
-  const playTrack = useDrift((s) => s.playTrack);
-  const enqueue = useDrift((s) => s.enqueue);
-  const currentId = useDrift((s) => s.currentId);
-  const playing = currentId === track.id;
-  return (
-    <div className="list-row">
-      <button type="button" onClick={() => playTrack(ensureInStore(track))} aria-label={`Play ${track.title}`}
-        style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, textAlign: 'left' }}>
-        <TrackCover track={track} />
-        <div style={{ minWidth: 0 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <span className="truncate" style={{ fontWeight: 600, color: playing ? 'var(--accent)' : 'var(--text)' }}>{track.title}</span>
-            {track.explicit && <span className="faint" style={{ fontSize: 10, border: '1px solid var(--border-strong)', borderRadius: 3, padding: '0 4px' }}>E</span>}
-            <SourceBadge source={track.sources[0]} />
-          </div>
-          <div className="truncate muted" style={{ fontSize: 12, marginTop: 2 }}>{track.artist}{track.album ? ` · ${track.album}` : ''}</div>
-        </div>
-      </button>
-      {track.sources[0] === 'spotify' && <span className="muted" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{formatMs(track.durationMs)}</span>}
-      <button type="button" className="icon-btn outline sm" aria-label={`Play ${track.title}`} title="Play" onClick={() => playTrack(ensureInStore(track))}><Icon name="play" size={12} /></button>
-      <button type="button" className="icon-btn outline sm" aria-label={`Add ${track.title} to queue`} title="Add to queue"
-        onClick={() => { enqueue(ensureInStore(track), 'from Search'); toast(`Queued “${track.title}”`); }}><Icon name="plus" size={14} /></button>
-      <CatalogAddToPlaylist track={track} />
-      <Link to={`/similar?seed=${encodeURIComponent(track.id)}`} onClick={() => ensureInStore(track)} className="link" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>Find similar</Link>
-    </div>
-  );
-}
-
-/** Playlist menu for catalogue songs: puts the song into the store first, then adds it, then confirms. */
-function CatalogAddToPlaylist({ track }: { track: Track }) {
-  const playlists = useDrift((s) => s.playlists);
-  const addToPlaylist = useDrift((s) => s.addToPlaylist);
-  const createPlaylist = useDrift((s) => s.createPlaylist);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const inAny = playlists.some((p) => p.trackIds.includes(track.id));
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
-  const add = (playlistId: string, name: string) => {
-    addToPlaylist(playlistId, ensureInStore(track));
-    toast(`Added “${track.title}” to ${name}`);
-    setOpen(false);
-  };
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button type="button" className={`pill sm ${inAny ? 'active' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <Icon name={inAny ? 'check' : 'plus'} size={14} /> {inAny ? 'Added' : 'Playlist'}
-      </button>
-      {open && (
-        <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, minWidth: 220, maxHeight: 320, overflowY: 'auto', background: 'var(--bg-raised)', border: '1px solid var(--border)', borderRadius: 12, padding: 6, boxShadow: '0 12px 32px rgba(0,0,0,0.35)' }}>
-          <div className="eyebrow" style={{ padding: '6px 10px' }}>Add to playlist</div>
-          {playlists.map((p) => {
-            const has = p.trackIds.includes(track.id);
-            return (
-              <button key={p.id} role="menuitem" type="button" disabled={has} onClick={() => add(p.id, p.name)}
-                style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '8px 10px', border: 'none', background: 'transparent', borderRadius: 8, cursor: has ? 'default' : 'pointer', textAlign: 'left', color: has ? 'var(--text-muted)' : 'var(--text)', fontSize: 13 }}>
-                <span className="truncate" style={{ flex: 1 }}>{p.name}</span>{has && <Icon name="check" size={14} />}
-              </button>
-            );
-          })}
-          <button role="menuitem" type="button"
-            onClick={async () => {
-              setOpen(false);
-              const name = await promptText({ title: 'New playlist', label: 'Playlist name', placeholder: 'My new playlist' });
-              if (name) { const id = createPlaylist(name); add(id, name); }
-            }}
-            style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '8px 10px', border: 'none', borderTop: '1px solid var(--hairline)', background: 'transparent', cursor: 'pointer', color: 'var(--accent)', fontSize: 13, marginTop: 4 }}>
-            <Icon name="plus" size={14} /> New playlist
-          </button>
-        </div>
-      )}
-    </div>
   );
 }
 

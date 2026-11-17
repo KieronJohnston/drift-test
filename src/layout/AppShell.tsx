@@ -104,7 +104,7 @@ function NowPlayingPanel() {
           <TrackCover track={t} fill radius="var(--radius-art)" />
           <div>
             <div className="head" style={{ fontSize: 18, fontWeight: 700 }}>{t.title}</div>
-            <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{t.artist} · {t.album}</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 4 }}><Link to={`/artist?name=${encodeURIComponent(t.artist)}`} style={{ color: 'inherit' }}>{t.artist}</Link> · {t.album}</div>
             <div className="row muted" style={{ gap: 6, fontSize: 11, marginTop: 8 }}>
               {fromPl ? <>From {fromPl.name} via</> : <>Playing via</>} <SourceBadge source={activeSource(t) ?? t.sources[0]} />
             </div>
