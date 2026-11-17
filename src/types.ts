@@ -32,6 +32,9 @@ export interface Track {
   /** Version of the sound lookup (2 = includes loudness). */
   featuresV?: number;
   genresCheckedAt?: string;
+  /** Album art (~300px) and a large version (~640px). Generated letter tile is the fallback. */
+  artUrl?: string;
+  artUrlLarge?: string;
   /** Hue 0..360 used for the generated placeholder cover. */
   hue: number;
   addedAt?: string; // ISO date
@@ -48,6 +51,8 @@ export interface Playlist {
   /** Imported from Spotify vs created in Drift. */
   origin: 'drift' | 'spotify';
   hue: number;
+  /** Cover image (Spotify playlists). Drift playlists use a mosaic of their songs' art. */
+  artUrl?: string;
 }
 
 /**

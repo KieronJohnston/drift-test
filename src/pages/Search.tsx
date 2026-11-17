@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
-import { Cover, EmptyState, SourceBadge, TrackCover, formatMs } from '../components/ui';
+import { Cover, EmptyState, SourceBadge, TrackCover, artistArt, formatMs } from '../components/ui';
 import { MOODS, getRecentSearches, pickMoodSeed, pushRecentSearch, saveRecentSearches, topArtistsFromPlays, topGenresFromPlays, type Mood } from '../lib/search';
 import { promptText, toast } from '../components/Dialog';
 import { ensureInStore, useCatalogSearch } from '../lib/catalog';
@@ -62,7 +62,7 @@ export default function SearchPage() {
   // Recent-searches dropdown: shows on focus; filters while typing.
   const suggestions = useMemo(() => {
     const t = input.trim().toLowerCase();
-    return (t ? recent.filter((r) => r.toLowerCase().includes(t) && r.toLowerCase() !== t) : recent).slice(0, 8);
+    return (t ? recent.filter((r) => (r.toLowerCase().includes(t) || describeQuery(r).label.toLowerCase().includes(t)) && r.toLowerCase() !== t) : recent).slice(0, 8);
   }, [recent, input]);
   const showDrop = dropOpen && suggestions.length > 0;
   useEffect(() => { setActive(-1); }, [input, dropOpen]);
@@ -128,11 +128,12 @@ export default function SearchPage() {
                   onMouseEnter={() => setActive(i)}>
                   <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => runSearch(r)} tabIndex={-1}
                     style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, border: 'none', background: 'transparent', cursor: 'pointer', padding: '10px 12px', textAlign: 'left', fontSize: 14, minWidth: 0 }}>
-                    <span className="muted" style={{ display: 'flex' }}><Icon name="search" size={14} /></span>
-                    <span className="truncate">{r}</span>
+                    <span className="muted" style={{ display: 'flex' }}><Icon name={describeQuery(r).icon} size={14} /></span>
+                    <span className="truncate">{describeQuery(r).label}</span>
+                    {describeQuery(r).kind && <span className="faint" style={{ fontSize: 11, flex: 'none' }}>{describeQuery(r).kind}</span>}
                   </button>
                   <button type="button" className="icon-btn sm" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => removeRecent(r)}
-                    aria-label={`Remove ${r} from recent searches`} style={{ width: 28, height: 28, marginRight: 6 }}>
+                    aria-label={`Remove ${describeQuery(r).label} from recent searches`} style={{ width: 28, height: 28, marginRight: 6 }}>
                     <Icon name="close" size={12} />
                   </button>
                 </li>
@@ -157,7 +158,7 @@ export default function SearchPage() {
                 {topArtists.map((a) => (
                   <button key={a.name} type="button" onClick={() => runSearch(`artist:"${a.name}"`)} aria-label={`Search songs by ${a.name}`}
                     style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <Cover hue={artistHue(a.name)} label={a.name} fill round />
+                    <Cover hue={artistHue(a.name)} label={a.name} src={artistArt(a.name, tracks, plays)} fill round />
                     <div style={{ width: '100%', textAlign: 'center', minWidth: 0 }}>
                       <div className="truncate" style={{ fontSize: 13, fontWeight: 600 }}>{a.name}</div>
                       <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{a.plays.toLocaleString()} plays</div>
@@ -260,7 +261,7 @@ function CatalogResults({ q, setQuery }: { q: string; setQuery: (v: string) => v
             {r.artists.slice(0, 6).map((a) => (
               <button key={a.id} type="button" onClick={() => setQuery(`artist:"${a.name}"`)} aria-label={`Show songs by ${a.name}`}
                 style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' }}>
-                <div style={{ width: '100%', maxWidth: 140 }}><Cover hue={a.hue} label={a.name} fill radius="999px" /></div>
+                <div style={{ width: '100%', maxWidth: 140 }}><Cover hue={a.hue} label={a.name} src={a.image} fill radius="999px" /></div>
                 <div className="truncate" style={{ fontWeight: 600, maxWidth: '100%' }}>{a.name}</div>
                 <div className="muted" style={{ fontSize: 12 }}>Artist</div>
               </button>
@@ -276,7 +277,7 @@ function CatalogResults({ q, setQuery }: { q: string; setQuery: (v: string) => v
             {r.albums.slice(0, 6).map((a) => (
               <button key={a.id} type="button" onClick={() => setQuery(`album:"${a.name}"${a.artist ? ` artist:"${a.artist}"` : ''}`)} aria-label={`Show songs from ${a.name}`}
                 style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left' }}>
-                <Cover hue={a.hue} label={a.name} fill radius="var(--radius-card)" />
+                <Cover hue={a.hue} label={a.name} src={a.image} fill radius="var(--radius-card)" />
                 <div className="truncate" style={{ fontWeight: 600 }}>{a.name}</div>
                 <div className="truncate muted" style={{ fontSize: 12 }}>{a.artist}{a.year ? ` · ${a.year}` : ''}</div>
               </button>
@@ -377,4 +378,14 @@ function CatalogAddToPlaylist({ track }: { track: Track }) {
       )}
     </div>
   );
+}
+
+/** Turn a saved query like artist:"Kendrick Lamar" into something readable for the recent-searches list. */
+function describeQuery(q: string): { label: string; kind: string | null; icon: string } {
+  const field = (name: string) => q.match(new RegExp(`${name}:"([^"]+)"`, 'i'))?.[1];
+  const album = field('album'), artist = field('artist'), genre = field('genre');
+  if (album) return { label: artist ? `${album} · ${artist}` : album, kind: 'Album', icon: 'music' };
+  if (artist) return { label: artist, kind: 'Artist', icon: 'user' };
+  if (genre) return { label: genre.charAt(0).toUpperCase() + genre.slice(1), kind: 'Genre', icon: 'similar' };
+  return { label: q, kind: null, icon: 'search' };
 }

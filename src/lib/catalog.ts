@@ -6,7 +6,8 @@
 // user plays, queues or saves one, so the player and playlists can find it.
 import { useEffect, useRef, useState } from 'react';
 import { spotifyFetch, SpotifyApiError, type SpTrack, type SpImage } from './spotify/api';
-import { trackFromSpotify } from './spotify/sync';
+import { trackFromSpotify, pickImages } from './spotify/sync';
+import { ytThumb } from './youtube/match';
 import { isConnected } from './spotify/auth';
 import { hasApiKey } from './youtube/match';
 import { hashHue } from './spotifyImport';
@@ -38,10 +39,10 @@ async function spotifyPage(q: string, offset: number, withGroups: boolean, signa
   return {
     tracks: items.map((t) => trackFromSpotify(t)),
     hasMore: !!res?.tracks?.next && offset + PAGE < Math.min(total, 1000),
-    artists: (res?.artists?.items ?? []).filter(Boolean).map((a) => ({ id: a.id, name: a.name, hue: hashHue(a.name), image: a.images?.[a.images.length - 1]?.url })),
+    artists: (res?.artists?.items ?? []).filter(Boolean).map((a) => ({ id: a.id, name: a.name, hue: hashHue(a.name), image: pickImages(a.images).small })),
     albums: (res?.albums?.items ?? []).filter(Boolean).map((a) => {
       const artist = a.artists?.[0]?.name ?? '';
-      return { id: a.id, name: a.name, artist, hue: hashHue(`${a.name}|${artist}`), image: a.images?.[a.images.length - 1]?.url, year: a.release_date?.slice(0, 4) };
+      return { id: a.id, name: a.name, artist, hue: hashHue(`${a.name}|${artist}`), image: pickImages(a.images).small, year: a.release_date?.slice(0, 4) };
     }),
   };
 }
@@ -69,7 +70,7 @@ async function youtubeSearch(q: string, signal: AbortSignal): Promise<Track[]> {
     const title = (m ? m[2] : raw).replace(/\s*[([](official|lyric|audio|video|music video|hd|4k)[^)\]]*[)\]]/gi, '').trim();
     const artist = (m ? m[1] : channel) || 'YouTube';
     const id = `yt:${i.id!.videoId}`;
-    return { id, title, artist, album: '', durationMs: 210000, sources: ['youtube'], youtubeId: i.id!.videoId, hue: hashHue(`${title}|${artist}`) } as Track;
+    return { id, title, artist, album: '', durationMs: 210000, sources: ['youtube'], youtubeId: i.id!.videoId, artUrl: ytThumb(i.id!.videoId!), artUrlLarge: ytThumb(i.id!.videoId!), hue: hashHue(`${title}|${artist}`) } as Track;
   });
 }
 

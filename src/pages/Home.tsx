@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
-import { Cover, TrackCover, EmptyState } from '../components/ui';
+import { Cover, TrackCover, EmptyState, PlaylistCover } from '../components/ui';
 import { Icon } from '../components/Icon';
 import type { Play, Track } from '../types';
 import { soundCoverage, useEnrichStatus } from '../lib/enrich';
@@ -166,7 +166,7 @@ export default function HomePage() {
               <div key={p.id} className="row" style={{ gap: 14, padding: '6px 0', minWidth: 0 }}>
                 <button type="button" onClick={() => playPlaylist(p.id)} disabled={!p.trackIds.length} aria-label={`Play ${p.name}`}
                   style={{ border: 'none', background: 'transparent', padding: 0, display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, textAlign: 'left', cursor: p.trackIds.length ? 'pointer' : 'default' }}>
-                  <Cover hue={p.hue} label={p.name} size={64} radius="14px" />
+                  <PlaylistCover playlist={p} tracks={tracks} size={64} radius="14px" />
                   <div style={{ minWidth: 0 }}>
                     <div className="truncate" style={{ fontSize: 15, fontWeight: 600 }}>{p.name}</div>
                     <div className="muted" style={{ fontSize: 12 }}>{p.pinned ? 'Pinned' : 'Played often'} · {p.trackIds.length} songs</div>
@@ -201,7 +201,7 @@ export default function HomePage() {
           {playlists.slice(0, 5).map((p) => (
             <button key={p.id} type="button" onClick={() => (p.trackIds.length ? playPlaylist(p.id) : navigate('/library'))} aria-label={p.trackIds.length ? `Play ${p.name}` : `Open ${p.name}`}
               style={{ border: 'none', background: 'transparent', padding: 0, display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left', cursor: 'pointer', minWidth: 0 }}>
-              <Cover hue={p.hue} label={p.name} fill radius="var(--radius-card)" />
+              <PlaylistCover playlist={p} tracks={tracks} fill radius="var(--radius-card)" />
               <div className="truncate" style={{ fontSize: 13, fontWeight: 600, width: '100%' }}>{p.name}</div>
               <div className="muted" style={{ fontSize: 11 }}>{p.trackIds.length ? `${p.trackIds.length} songs` : 'Empty'}</div>
             </button>

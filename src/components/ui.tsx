@@ -1,6 +1,8 @@
 // Small shared building blocks used across pages.
 import { useState, useRef, useEffect } from 'react';
-import type { Source, Track } from '../types';
+import type { Play, Playlist, Source, Track } from '../types';
+import { localArt } from '../lib/localArt';
+import { ytThumb } from '../lib/youtube/match';
 import { useDrift } from '../store/useDrift';
 import { Icon } from './Icon';
 import { promptText, toast } from './Dialog';
@@ -45,24 +47,110 @@ export function SourceBadge({ source }: { source: Source }) {
   );
 }
 
-/** Generated placeholder cover: a tinted tile with the first letter. No external images. */
-export function Cover({ hue = 220, label = '', size, radius = 'var(--radius-thumb)', round, fill }: { hue?: number; label?: string; size?: number; radius?: string; round?: boolean; fill?: boolean }) {
+/** Letter tile used when there's no art (or it fails to load). */
+function LetterTile({ hue, label, style, fontSize }: { hue: number; label: string; style: React.CSSProperties; fontSize: number | string }) {
   const theme = typeof document !== 'undefined' ? document.documentElement.dataset.theme : 'dark';
   const bg = theme === 'light' ? `hsl(${hue} 45% 88%)` : `hsl(${hue} 22% 18%)`;
   const fg = theme === 'light' ? `hsl(${hue} 45% 35%)` : `hsl(${hue} 60% 72%)`;
-  const style: React.CSSProperties = fill
-    ? { width: '100%', aspectRatio: '1 / 1' }
-    : { width: size ?? 40, height: size ?? 40, flex: 'none' };
-  const fontSize = fill ? 'clamp(24px, 6vw, 64px)' : Math.max(11, (size ?? 40) * 0.38);
   return (
-    <div aria-hidden style={{ ...style, background: bg, color: fg, borderRadius: round ? 999 : radius, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-head)', fontWeight: 700, fontSize, userSelect: 'none' }}>
+    <div aria-hidden style={{ ...style, background: bg, color: fg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-head)', fontWeight: 700, fontSize, userSelect: 'none' }}>
       {label.replace(/^The /, '').replace(/^Sample (Artist |Album |Song |Playlist: ?)?/, '').charAt(0).toUpperCase()}
     </div>
   );
 }
 
-export function TrackCover({ track, size = 40, fill, radius }: { track: Track; size?: number; fill?: boolean; radius?: string }) {
-  return <Cover hue={track.hue} label={track.title} size={size} fill={fill} radius={radius} />;
+/** Image that fades in, and reports failure so the caller can fall back. */
+function ArtImg({ src, onFail }: { src: string; onFail: () => void }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <img src={src} alt="" loading="lazy" decoding="async" draggable={false}
+      onLoad={() => setLoaded(true)} onError={onFail}
+      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: loaded ? 1 : 0, transition: 'opacity 200ms ease' }} />
+  );
+}
+
+/**
+ * Cover art box. Shows `src` (or a 2×2 mosaic of `mosaic`) when given, otherwise a generated letter tile.
+ * Decorative: titles are always shown next to covers.
+ */
+export function Cover({ hue = 220, label = '', size, radius = 'var(--radius-thumb)', round, fill, src, mosaic }: {
+  hue?: number; label?: string; size?: number; radius?: string; round?: boolean; fill?: boolean; src?: string; mosaic?: string[];
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const box: React.CSSProperties = fill
+    ? { width: '100%', aspectRatio: '1 / 1' }
+    : { width: size ?? 40, height: size ?? 40, flex: 'none' };
+  const r = round ? 999 : radius;
+  const fontSize = fill ? 'clamp(24px, 6vw, 64px)' : Math.max(11, (size ?? 40) * 0.38);
+  const tiles = (mosaic ?? []).filter(Boolean).slice(0, 4);
+  if (src && failed !== src) {
+    return (
+      <div aria-hidden style={{ ...box, borderRadius: r, overflow: 'hidden', background: 'var(--surface)' }}>
+        <ArtImg key={src} src={src} onFail={() => setFailed(src)} />
+      </div>
+    );
+  }
+  if (tiles.length === 4) {
+    return (
+      <div aria-hidden style={{ ...box, borderRadius: r, overflow: 'hidden', background: 'var(--surface)', display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr' }}>
+        {tiles.map((u, i) => <div key={i} style={{ minWidth: 0, minHeight: 0, overflow: 'hidden' }}><ArtImg src={u} onFail={() => undefined} /></div>)}
+      </div>
+    );
+  }
+  if (tiles.length > 0) {
+    return (
+      <div aria-hidden style={{ ...box, borderRadius: r, overflow: 'hidden', background: 'var(--surface)' }}>
+        <ArtImg src={tiles[0]} onFail={() => undefined} />
+      </div>
+    );
+  }
+  return <LetterTile hue={hue} label={label} fontSize={fontSize} style={{ ...box, borderRadius: r }} />;
+}
+
+/** Best art URL for a track: its own art, embedded local-file art, or a YouTube thumbnail. */
+export function trackArt(t: Track | null | undefined, large = false): string | undefined {
+  if (!t) return undefined;
+  if (large && t.artUrlLarge) return t.artUrlLarge;
+  if (t.artUrl) return t.artUrl;
+  const local = localArt.get(t.id);
+  if (local) return local;
+  if (t.youtubeId) return ytThumb(t.youtubeId);
+  return undefined;
+}
+
+export function TrackCover({ track, size = 40, fill, radius, large }: { track: Track; size?: number; fill?: boolean; radius?: string; large?: boolean }) {
+  return <Cover hue={track.hue} label={track.title} size={size} fill={fill} radius={radius} src={trackArt(track, large ?? !!fill)} />;
+}
+
+/** Playlist cover: its own art (Spotify), else a mosaic of its songs' art, else a letter tile. */
+export function PlaylistCover({ playlist, tracks, size = 40, fill, radius }: { playlist: Playlist; tracks: Record<string, Track>; size?: number; fill?: boolean; radius?: string }) {
+  const mosaic: string[] = [];
+  if (!playlist.artUrl) {
+    const seen = new Set<string>();
+    for (const id of playlist.trackIds) {
+      const u = trackArt(tracks[id]);
+      if (u && !seen.has(u)) { seen.add(u); mosaic.push(u); }
+      if (mosaic.length >= 4) break;
+    }
+  }
+  return <Cover hue={playlist.hue} label={playlist.name} size={size} fill={fill} radius={radius} src={playlist.artUrl} mosaic={mosaic.length >= 4 ? mosaic : mosaic.slice(0, 1)} />;
+}
+
+/** Artist image: no artist-image API is available, so use art from one of their songs (shown round). */
+export function artistArt(artist: string, tracks: Record<string, Track> | Track[], plays?: Play[]): string | undefined {
+  const list = Array.isArray(tracks) ? tracks : Object.values(tracks);
+  const theirs = list.filter((t) => t.artist === artist && trackArt(t));
+  if (!theirs.length) return undefined;
+  if (plays?.length) {
+    const counts = new Map<string, number>();
+    for (const p of plays) if (p.master_metadata_album_artist_name === artist && p.trackId) counts.set(p.trackId, (counts.get(p.trackId) ?? 0) + 1);
+    theirs.sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+  }
+  return trackArt(theirs[0]);
+}
+
+export function ArtistCover({ artist, hue = 220, tracks, plays, size = 40, fill, src }: { artist: string; hue?: number; tracks: Record<string, Track> | Track[]; plays?: Play[]; size?: number; fill?: boolean; src?: string }) {
+  return <Cover hue={hue} label={artist} size={size} fill={fill} round src={src ?? artistArt(artist, tracks, plays)} />;
 }
 
 /** "+ Playlist" button with a small menu of playlists. Adding a song steers Smart Flow. */

@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import type { Playlist, Track } from '../types';
 import { Icon } from '../components/Icon';
-import { AddToPlaylist, Cover, EmptyState, SourceBadge, TrackCover, formatMs } from '../components/ui';
+import { AddToPlaylist, Cover, EmptyState, PlaylistCover, SourceBadge, TrackCover, artistArt, formatMs, trackArt } from '../components/ui';
 import { promptText } from '../components/Dialog';
 
 type Tab = 'playlists' | 'artists' | 'albums' | 'songs' | 'local';
@@ -37,12 +37,26 @@ function totalDuration(ms: number): string {
   return `${Math.floor(mins / 60)} hr ${mins % 60} min`;
 }
 
+/** First 4 distinct song covers in a playlist (for a 2×2 mosaic), or 1 if fewer. */
+function playlistMosaic(p: Playlist, tracks: Record<string, Track>): string[] {
+  const out: string[] = [];
+  for (const id of p.trackIds) {
+    const u = trackArt(tracks[id]);
+    if (u && !out.includes(u)) out.push(u);
+    if (out.length >= 4) break;
+  }
+  return out.length >= 4 ? out : out.slice(0, 1);
+}
+
 interface ListItem {
   id: string;
   title: string;
   subtitle: string;
   hue: number;
   round?: boolean;
+  /** Cover art for the list row (playlists get a mosaic). */
+  art?: string;
+  mosaic?: string[];
   added: string;
   played: number;
   pinned?: boolean;
@@ -95,28 +109,28 @@ export default function LibraryPage() {
     if (tab === 'playlists') {
       list = playlists.map((p) => ({
         id: p.id, title: p.name, subtitle: `Playlist · ${p.trackIds.length} songs${p.origin === 'spotify' ? ' · from Spotify' : ''}`,
-        hue: p.hue, added: p.createdAt, pinned: p.pinned,
+        hue: p.hue, added: p.createdAt, pinned: p.pinned, art: p.artUrl, mosaic: p.artUrl ? undefined : playlistMosaic(p, tracksMap),
         played: p.trackIds.reduce((n, id) => n + (tracksMap[id] ? byTrack(tracksMap[id]).plays : 0), 0),
       }));
     } else if (tab === 'artists') {
       const m = new Map<string, Track[]>();
       for (const t of tracks) m.set(t.artist, [...(m.get(t.artist) ?? []), t]);
       list = Array.from(m.entries()).map(([name, ts]) => ({
-        id: name, title: name, subtitle: `Artist · ${ts.length} songs`, hue: hueFor(name), round: true,
+        id: name, title: name, subtitle: `Artist · ${ts.length} songs`, hue: hueFor(name), round: true, art: artistArt(name, ts, plays),
         added: ts.map((t) => t.addedAt ?? '').sort().reverse()[0] ?? '', played: byArtist.get(name)?.plays ?? 0,
       }));
     } else if (tab === 'albums') {
       const m = new Map<string, Track[]>();
       for (const t of tracks) { const k = `${t.album}|||${t.artist}`; m.set(k, [...(m.get(k) ?? []), t]); }
       list = Array.from(m.entries()).map(([k, ts]) => ({
-        id: k, title: ts[0].album, subtitle: `Album · ${ts[0].artist}`, hue: hueFor(ts[0].album),
+        id: k, title: ts[0].album, subtitle: `Album · ${ts[0].artist}`, hue: hueFor(ts[0].album), art: ts.map((t) => trackArt(t)).find(Boolean),
         added: ts.map((t) => t.addedAt ?? '').sort().reverse()[0] ?? '', played: ts.reduce((n, t) => n + byTrack(t).plays, 0),
       }));
     } else {
       const source = tab === 'local' ? tracks.filter((t) => t.sources.includes('local')) : tracks;
       list = source.map((t) => ({
         id: t.id, title: t.title, subtitle: tab === 'local' ? (t.features ? 'Analysed' : 'Not analysed') : t.artist,
-        hue: t.hue, added: t.addedAt ?? '', played: byTrack(t).plays,
+        hue: t.hue, added: t.addedAt ?? '', played: byTrack(t).plays, art: trackArt(t),
       }));
     }
     const q = query.trim().toLowerCase();
@@ -128,7 +142,7 @@ export default function LibraryPage() {
     // Liked Songs and pinned playlists stay on top of the playlist list.
     if (tab === 'playlists') sorted.sort((a, b) => Number(b.id === 'liked') - Number(a.id === 'liked') || Number(!!b.pinned) - Number(!!a.pinned));
     return sorted;
-  }, [tab, playlists, tracks, tracksMap, byTrack, byArtist, query, sort]);
+  }, [tab, playlists, tracks, tracksMap, byTrack, byArtist, query, sort, plays]);
 
   const activeId = selectedId && items.some((i) => i.id === selectedId) ? selectedId : items[0]?.id ?? null;
   const libraryEmpty = tracks.length === 0 && playlists.every((p) => p.trackIds.length === 0);
@@ -194,7 +208,7 @@ export default function LibraryPage() {
                 return (
                   <button key={i.id} role="listitem" type="button" onClick={() => select(tab, i.id)} aria-current={on ? 'true' : undefined}
                     style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px', margin: '0 -8px', border: 'none', borderRadius: 10, cursor: 'pointer', textAlign: 'left', background: on ? 'var(--accent-soft)' : 'transparent' }}>
-                    <Cover hue={i.hue} label={i.title} size={40} round={i.round} />
+                    <Cover hue={i.hue} label={i.title} size={40} round={i.round} src={i.art} mosaic={i.mosaic} />
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span className="truncate" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: on ? 'var(--accent)' : 'var(--text)' }}>{i.title}</span>
                       <span className="truncate muted" style={{ display: 'block', fontSize: 11 }}>{i.subtitle}</span>
@@ -286,8 +300,10 @@ function PlaylistDetail({ playlist, byTrack, onDeleted }: { playlist: Playlist; 
     <>
       <div style={{ display: 'flex', alignItems: 'flex-end', flexWrap: 'wrap', gap: 28, paddingBottom: 24, borderBottom: '1px solid var(--hairline)' }}>
         <div style={{ width: 200, flex: 'none', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
-          <Cover hue={editing ? draftHue : playlist.hue} label={editing ? draftName : playlist.name} size={200} radius="var(--radius-art)" />
-          {editing && <button type="button" className="pill sm" onClick={() => setDraftHue((draftHue + 47) % 360)}>Change cover</button>}
+          {editing
+            ? <Cover hue={draftHue} label={draftName} size={200} radius="var(--radius-art)" src={playlist.artUrl} mosaic={playlist.artUrl ? undefined : playlistMosaic(playlist, tracksMap)} />
+            : <PlaylistCover playlist={playlist} tracks={tracksMap} size={200} radius="var(--radius-art)" />}
+          {editing && !playlist.artUrl && <button type="button" className="pill sm" onClick={() => setDraftHue((draftHue + 47) % 360)}>Change colour</button>}
         </div>
         <div style={{ flex: '1 1 280px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div className="eyebrow">{playlist.origin === 'spotify' ? 'Playlist · imported from Spotify' : 'Playlist'}</div>
@@ -381,7 +397,7 @@ function ArtistDetail({ name, tracks, agg, byTrack }: { name: string; tracks: Tr
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'flex-end', flexWrap: 'wrap', gap: 28, paddingBottom: 24, borderBottom: '1px solid var(--hairline)' }}>
-        <Cover hue={hueFor(name)} label={name} size={200} round />
+        <Cover hue={hueFor(name)} label={name} size={200} round src={artistArt(name, tracks)} />
         <div style={{ flex: '1 1 260px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div className="eyebrow">Artist</div>
           <h1 className="truncate">{name}</h1>
@@ -413,7 +429,7 @@ function AlbumDetail({ tracks }: { tracks: Track[] }) {
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'flex-end', flexWrap: 'wrap', gap: 28, paddingBottom: 24, borderBottom: '1px solid var(--hairline)' }}>
-        <Cover hue={hueFor(first.album)} label={first.album} size={200} radius="var(--radius-art)" />
+        <Cover hue={hueFor(first.album)} label={first.album} size={200} radius="var(--radius-art)" src={tracks.map((t) => trackArt(t, true)).find(Boolean)} />
         <div style={{ flex: '1 1 260px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div className="eyebrow">Album</div>
           <h1 className="truncate">{first.album}</h1>
@@ -455,7 +471,7 @@ function SongDetail({ track, agg, playlists }: { track: Track; agg: PlayAgg; pla
         <h2 style={{ marginBottom: 8 }}>In your playlists</h2>
         {inPlaylists.length ? inPlaylists.map((p) => (
           <Link key={p.id} to={`/library?tab=playlists&id=${encodeURIComponent(p.id)}`} className="list-row" style={{ textDecoration: 'none' }}>
-            <Cover hue={p.hue} label={p.name} size={36} />
+            <Cover hue={p.hue} label={p.name} size={36} src={p.artUrl ?? trackArt(track)} />
             <span className="truncate" style={{ fontWeight: 600 }}>{p.name}</span>
           </Link>
         )) : <div className="muted" style={{ fontSize: 13 }}>Not in any playlist yet. Adding it to one steers Smart Flow towards songs like it.</div>}

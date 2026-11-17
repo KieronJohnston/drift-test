@@ -34,7 +34,7 @@ function TopRow({ title, items, round, onPlay }: { title: string; items: RankedI
           {items.map((it) => {
             const body = (
               <>
-                <Cover hue={it.hue} label={it.name} fill round={round} radius="var(--radius-card)" />
+                <Cover hue={it.hue} label={it.name} fill round={round} radius="var(--radius-card)" src={it.art} />
                 <div className="row" style={{ gap: 6, marginTop: 8 }}>
                   <span className="truncate" style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{it.rank}. {it.name}</span>
                   <TrendMark trend={it.trend} />

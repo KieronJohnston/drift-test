@@ -5,6 +5,9 @@
 import { parseBlob } from 'music-metadata';
 import type { Track } from '../types';
 import { registerLocalFile, supportsFolderPicker } from './localFiles';
+
+import { localArt } from './localArt';
+export { localArt };
 import { hashHue, matchKey } from './spotifyImport';
 
 export const AUDIO_EXT = /\.(mp3|m4a|aac|flac|wav|ogg|opus)$/i;
@@ -89,8 +92,11 @@ export async function importLocalFiles(
     onProgress?.(i, { name: f.name, state: 'reading' });
     try {
       let title: string | undefined, artist: string | undefined, album: string | undefined, genre: string[] | undefined, durationMs = 0;
+      let pendingArt: string | undefined;
       try {
-        const meta = await parseBlob(f, { duration: true, skipCovers: true });
+        const meta = await parseBlob(f, { duration: true });
+        const pic = meta.common.picture?.[0];
+        if (pic?.data?.length) pendingArt = URL.createObjectURL(new Blob([pic.data as BlobPart], { type: pic.format || 'image/jpeg' }));
         title = meta.common.title || undefined;
         artist = meta.common.artist || meta.common.albumartist || undefined;
         album = meta.common.album || undefined;
@@ -115,6 +121,7 @@ export async function importLocalFiles(
           genres: match.genres?.length ? match.genres : genre,
         };
         merged.push(t);
+        if (pendingArt && !t.artUrl) localArt.set(t.id, pendingArt);
         byKey.set(matchKey(title, artist), t);
         onProgress?.(i, { name: f.name, state: 'merged' });
       } else {
@@ -124,6 +131,7 @@ export async function importLocalFiles(
           addedAt: new Date().toISOString(),
         };
         added.push(t);
+        if (pendingArt) localArt.set(t.id, pendingArt);
         byKey.set(matchKey(title, artist), t);
         onProgress?.(i, { name: f.name, state: 'added' });
       }

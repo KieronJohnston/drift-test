@@ -1,4 +1,6 @@
 // Listening statistics computed from plays (Spotify export format + Drift plays). Pure functions.
+import { localArt } from './localArt';
+import { ytThumb } from './youtube/match';
 import type { Play, TimeRange, Track } from '../types';
 
 export type Trend = 'up' | 'down' | 'same' | 'new';
@@ -9,6 +11,8 @@ export interface RankedItem {
   sub?: string; // artist for tracks/albums
   trackId?: string;
   hue: number;
+  /** Cover art (track/album art; artists use art from one of their songs). */
+  art?: string;
   minutes: number;
   streams: number;
   rank: number;
@@ -43,11 +47,17 @@ function hashHue(s: string): number {
   return Math.floor((((h >>> 0) * 0.6180339887) % 1) * 360);
 }
 
-interface Agg { name: string; sub?: string; trackId?: string; ms: number; streams: number }
+interface Agg { name: string; sub?: string; trackId?: string; art?: string; ms: number; streams: number }
 
-function bump(m: Map<string, Agg>, key: string, init: () => Omit<Agg, 'ms' | 'streams'>, ms: number, counted: boolean) {
+function artOf(t: Track | undefined): string | undefined {
+  if (!t) return undefined;
+  return t.artUrl ?? localArt.get(t.id) ?? (t.youtubeId ? ytThumb(t.youtubeId) : undefined);
+}
+
+function bump(m: Map<string, Agg>, key: string, init: () => Omit<Agg, 'ms' | 'streams'>, ms: number, counted: boolean, art?: string) {
   let e = m.get(key);
   if (!e) { e = { ...init(), ms: 0, streams: 0 }; m.set(key, e); }
+  if (art && !e.art) e.art = art;
   e.ms += ms;
   if (counted) e.streams++;
 }
@@ -72,7 +82,7 @@ function topOf(m: Map<string, Agg>, prev: Map<string, Agg> | null, tracksById: R
         trend = pr == null ? 'new' : pr > rank ? 'up' : pr < rank ? 'down' : 'same';
       }
       const t = a.trackId ? tracksById[a.trackId] : undefined;
-      return { key, name: a.name, sub: a.sub, trackId: a.trackId, hue: t?.hue ?? hashHue(key), minutes: Math.round(a.ms / 60000), streams: a.streams, rank, trend };
+      return { key, name: a.name, sub: a.sub, trackId: a.trackId, hue: t?.hue ?? hashHue(key), art: a.art ?? artOf(t), minutes: Math.round(a.ms / 60000), streams: a.streams, rank, trend };
     });
 }
 
@@ -119,9 +129,10 @@ export function computeStats(
       totalMs += ms;
       if (counted) streams++;
       if (tms < firstTs) firstTs = tms;
-      bump(tracks, tKey, () => ({ name: title, sub: artist, trackId: track?.id }), ms, counted);
-      bump(artists, artist.toLowerCase(), () => ({ name: artist }), ms, counted);
-      bump(albums, `${album}|${artist}`.toLowerCase(), () => ({ name: album, sub: artist }), ms, counted);
+      const art = artOf(track);
+      bump(tracks, tKey, () => ({ name: title, sub: artist, trackId: track?.id }), ms, counted, art);
+      bump(artists, artist.toLowerCase(), () => ({ name: artist }), ms, counted, art);
+      bump(albums, `${album}|${artist}`.toLowerCase(), () => ({ name: album, sub: artist }), ms, counted, art);
       const gs = track?.genres;
       if (gs && gs.length) for (const g of gs) genreMs.set(g, (genreMs.get(g) ?? 0) + ms / gs.length);
       const d = new Date(tms);

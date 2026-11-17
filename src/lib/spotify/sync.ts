@@ -2,12 +2,37 @@
 // the caller merges the result (upsertTracks, importPlays, upsertPlaylists).
 import type { Play, Playlist, Track } from '../../types';
 import { hashHue } from '../spotifyImport';
-import { getMe, getMyPlaylists, getPlaylistItems, getRecentlyPlayed, getSavedTracks, type SpTrack, type RecentlyPlayedItem } from './api';
+import { getMe, getMyPlaylists, getPlaylistItems, getRecentlyPlayed, getSavedTracks, type SpTrack, type SpImage, type RecentlyPlayedItem } from './api';
 import { setProfile, type SpotifyProfile } from './auth';
+
+/** Pick a ~300px image and the largest one from a Spotify image list. */
+export function pickImages(images: SpImage[] | null | undefined): { small?: string; large?: string } {
+  const list = (images ?? []).filter((i) => i?.url);
+  if (!list.length) return {};
+  const sorted = list.slice().sort((a, b) => (b.width ?? 0) - (a.width ?? 0));
+  const large = sorted[0].url;
+  const small = (sorted.find((i) => (i.width ?? 0) <= 320 && (i.width ?? 0) >= 200) ?? sorted[Math.min(1, sorted.length - 1)]).url;
+  return { small, large };
+}
+
+/** For a re-sync: existing library tracks that can now gain album art. */
+export function artPatches(tracks: Track[], existing: Record<string, Track>): Track[] {
+  const out: Track[] = [];
+  for (const t of tracks) {
+    const cur = existing[t.id];
+    if (cur && t.artUrl && (cur.artUrl !== t.artUrl || cur.artUrlLarge !== t.artUrlLarge)) {
+      out.push({ ...cur, artUrl: t.artUrl, artUrlLarge: t.artUrlLarge });
+    }
+  }
+  return out;
+}
 
 export function trackFromSpotify(t: SpTrack, addedAt?: string): Track {
   const artist = t.artists?.[0]?.name ?? 'Unknown artist';
+  const img = pickImages(t.album?.images);
   return {
+    artUrl: img.small,
+    artUrlLarge: img.large,
     id: t.uri,
     title: t.name,
     artist,
@@ -97,6 +122,7 @@ export async function syncFromSpotify(onProgress?: (p: SyncProgress) => void): P
       updatedAt: now,
       origin: 'spotify',
       hue: hashHue(pl.id),
+      artUrl: pickImages(pl.images).small ?? pl.images?.[0]?.url,
     });
   }
 

@@ -10,7 +10,7 @@ import { getLocalFile } from '../lib/localFiles';
 import type { Source } from '../types';
 import { useSearchParams } from 'react-router-dom';
 import { useSpotifyAuth, login, logout, isOnLocalhost } from '../lib/spotify/auth';
-import { syncFromSpotify, type SyncProgress } from '../lib/spotify/sync';
+import { syncFromSpotify, artPatches, type SyncProgress } from '../lib/spotify/sync';
 import { enrichLibrary, useEnrichStatus, hasLastfmKey } from '../lib/enrich';
 import { disconnectPlayer, diagnose as diagnosePlayback, getStatus as getPlayerStatus, onStatus as onPlayerStatus, type PlayerStatus } from '../player/spotifyPlayer';
 
@@ -90,6 +90,7 @@ function SpotifyRow() {
       const r = await syncFromSpotify((p: SyncProgress) => setMsg(p.message));
       const existing = useDrift.getState().tracks;
       upsertTracks(r.tracks.filter((t) => !existing[t.id]));
+      upsertTracks(artPatches(r.tracks, existing));
       upsertPlaylists(r.playlists);
       r.likedTrackIds.forEach((id) => addToPlaylist('liked', id));
       const res = importPlays(r.plays);

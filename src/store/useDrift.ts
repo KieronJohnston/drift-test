@@ -6,10 +6,29 @@ import type { Play, Playlist, QueueItem, Settings, Track } from '../types';
 import { makeSampleLibrary } from '../data/sample';
 import { buildFlow, pickMoodSeed } from '../lib/smartflow';
 
+// Saving is debounced: the store changes several times a second while music plays, and re-saving a large
+// listening history on every change was slow enough for saves to fall behind (and be lost on reload).
+const pendingWrites = new Map<string, string>();
+let writeTimer: number | null = null;
+async function flushWrites() {
+  const entries = [...pendingWrites.entries()];
+  pendingWrites.clear();
+  for (const [k, v] of entries) await idbSet(k, v);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { void flushWrites(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void flushWrites(); });
+}
 const idbStorage: StateStorage = {
   getItem: async (name) => (await idbGet<string>(name)) ?? null,
-  setItem: async (name, value) => { await idbSet(name, value); },
-  removeItem: async (name) => { await idbDel(name); },
+  // Leading edge: a change saves straight away; further changes in the next second are combined into one save.
+  setItem: async (name, value) => {
+    pendingWrites.set(name, value);
+    if (writeTimer != null) return;
+    void flushWrites();
+    writeTimer = window.setTimeout(() => { writeTimer = null; if (pendingWrites.size) void flushWrites(); }, 1000);
+  },
+  removeItem: async (name) => { pendingWrites.delete(name); await idbDel(name); },
 };
 
 export type Repeat = 'off' | 'all' | 'one';
@@ -42,6 +61,10 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 // recorded once. `playInstance` increases each time a song (re)starts; `recordedInstance` makes
 // sure one listen is never recorded twice.
 let playInstance = 0;
+// Listening time measured by the clock while playing, independent of what any player reports.
+const listen = { instance: -1, ms: 0, last: 0 };
+// The play recorded early (once it passed the "count a play after" setting), so it can be finalised later.
+let earlyRecord: { instance: number; ts: string } | null = null;
 let recordedInstance = -1;
 const nowIso = () => new Date().toISOString();
 
@@ -333,12 +356,21 @@ export const useDrift = create<DriftState>()(
       recordCurrent: (reason) => {
         const st = get();
         if (!st.currentId || recordedInstance === playInstance) return;
-        const ms = st.positionMs;
-        if (ms < 1000) return;
         const t = st.tracks[st.currentId];
+        const heard = listen.instance === playInstance ? listen.ms : 0;
+        let ms = Math.max(st.positionMs, heard);
+        if (t) ms = Math.min(ms, t.durationMs);
+        recordedInstance = playInstance;
+        // Already counted mid-song: just update how long it was listened to.
+        if (earlyRecord && earlyRecord.instance === playInstance) {
+          const ts = earlyRecord.ts;
+          earlyRecord = null;
+          set((s) => ({ plays: s.plays.map((p) => (p.ts === ts && p.trackId === st.currentId ? { ...p, ms_played: Math.round(Math.max(p.ms_played, ms)), reason_end: reason === 'ended' ? 'trackdone' : 'fwdbtn' } : p)) }));
+          return;
+        }
+        if (ms < 1000) return;
         const nearEnd = !!t && t.durationMs - ms < 5000;
         const skipped = reason === 'ended' ? false : !nearEnd && ms < st.settings.countPlayAfterSec * 1000;
-        recordedInstance = playInstance;
         get().recordPlay(st.currentId, ms, skipped);
       },
 
@@ -398,6 +430,25 @@ export const useDrift = create<DriftState>()(
     },
   ),
 );
+
+// Every second while playing: add to the listening clock, and count the play as soon as it passes the
+// "count a play after" setting, so Stats updates mid-song (and survives closing the tab).
+if (typeof window !== 'undefined') {
+  window.setInterval(() => {
+    const st = useDrift.getState();
+    const now = performance.now();
+    if (listen.instance !== playInstance) { listen.instance = playInstance; listen.ms = 0; listen.last = now; }
+    if (st.isPlaying && st.currentId) listen.ms += Math.min(2000, now - listen.last);
+    listen.last = now;
+    const threshold = Math.max(1000, st.settings.countPlayAfterSec * 1000);
+    if (st.isPlaying && st.currentId && listen.ms >= threshold && recordedInstance !== playInstance && earlyRecord?.instance !== playInstance) {
+      const before = st.plays.length;
+      st.recordPlay(st.currentId, listen.ms, false);
+      const added = useDrift.getState().plays[before];
+      if (added) earlyRecord = { instance: playInstance, ts: added.ts };
+    }
+  }, 1000);
+}
 
 /** Convenience selectors */
 export const useCurrentTrack = () => useDrift((s) => (s.currentId ? s.tracks[s.currentId] ?? null : null));

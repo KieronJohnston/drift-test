@@ -160,3 +160,8 @@ export async function findVideoId(track: Track): Promise<string | null> {
   inflight.set(track.id, job);
   return job;
 }
+
+/** YouTube video thumbnail, used as cover art for YouTube-only songs. */
+export function ytThumb(videoId: string): string {
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+}
