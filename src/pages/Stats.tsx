@@ -88,6 +88,8 @@ export default function StatsPage() {
   const tracks = useDrift((s) => s.tracks);
   const countAfter = useDrift((s) => s.settings.countPlayAfterSec);
   const usingSample = useDrift((s) => s.usingSample);
+  const displayName = useDrift((s) => s.settings.displayName.trim());
+  const statsTitle = displayName ? `${displayName.split(/\s+/)[0]}'s stats` : 'Your Stats';
   const playTrack = useDrift((s) => s.playTrack);
   const [range, setRange] = useState<TimeRange>('4w');
 
@@ -104,7 +106,7 @@ export default function StatsPage() {
     <div className="page">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h1>Your Stats</h1>
+          <h1>{statsTitle}</h1>
           <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{subtitle}</div>
         </div>
         <div role="tablist" aria-label="Time range" className="tabs" style={{ padding: 4, border: '1px solid var(--border)', borderRadius: 999 }}>

@@ -27,6 +27,8 @@ function dayKey(d: Date) {
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const displayName = useDrift((s) => s.settings.displayName);
+  const firstName = displayName.trim().split(/\s+/)[0] ?? '';
   const tracks = useDrift((s) => s.tracks);
   const playlists = useDrift((s) => s.playlists);
   const plays = useDrift((s) => s.plays);
@@ -140,7 +142,7 @@ export default function HomePage() {
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, paddingBottom: 28, borderBottom: '1px solid var(--hairline)' }}>
         <div>
           <div className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <h1 style={{ marginTop: 6 }}>{greeting()}</h1>
+          <h1 style={{ marginTop: 6 }}>{greeting()}{firstName ? `, ${firstName}` : ''}</h1>
         </div>
         <form role="search" style={{ flex: '0 1 340px' }} onSubmit={(e) => { e.preventDefault(); navigate(query.trim() ? `/search?q=${encodeURIComponent(query.trim())}` : '/search'); }}>
           <label htmlFor="home-search" className="sr-only">Search</label>

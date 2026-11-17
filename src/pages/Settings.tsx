@@ -4,6 +4,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { Slider } from '../components/ui';
+import { toast } from '../components/Dialog';
+import { useAccount, updateDisplayName } from '../lib/account/auth';
+import { useSyncStatus } from '../lib/account/sync';
+import { useSpotifyAuth } from '../lib/spotify/auth';
+import { hasLastfmKey } from '../lib/enrich';
+import { hasApiKey } from '../lib/youtube/match';
 import type { AccentName, FlowMode, Settings, Source } from '../types';
 
 type SectionId = 'account' | 'playback' | 'smartflow' | 'stats' | 'appearance' | 'testers' | 'data';
@@ -30,16 +36,6 @@ const MODE_NAME: Record<FlowMode, string> = { balanced: 'Balanced', close: 'Stay
 const timeZone = (() => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown'; } catch { return 'Unknown'; }
 })();
-
-function readLocal<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch { return fallback; }
-}
-function writeLocal(key: string, value: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ }
-}
 
 function download(filename: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -76,18 +72,155 @@ function Toggle({ id, label, help, checked, onChange }: { id: string; label: str
 
 /* ---------- sections ---------- */
 
+const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
+
+function timeAgo(iso: string | null): string {
+  if (!iso) return '';
+  const sec = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (sec < 60) return 'just now';
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} hr ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
+
+function StatusDot({ on }: { on: boolean }) {
+  return <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, flex: 'none', background: on ? 'var(--accent)' : 'var(--border-strong)' }} />;
+}
+
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', gap: 16, padding: '10px 0', borderTop: '1px solid var(--hairline)', fontSize: 13, flexWrap: 'wrap' }}>
+      <span className="muted" style={{ width: 120, flex: 'none' }}>{label}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
+    </div>
+  );
+}
+
+function ProfileCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void }) {
+  const account = useAccount();
+  const sync = useSyncStatus();
+  const spotify = useSpotifyAuth();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(s.displayName);
+  const [user, setUser] = useState(s.username);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const signedIn = !!account.session;
+
+  // Prefill the display name from the Drift account the first time.
+  useEffect(() => {
+    if (signedIn && !s.displayName && account.displayName) set({ displayName: account.displayName });
+  }, [signedIn, account.displayName, s.displayName, set]);
+
+  const shownName = s.displayName || account.displayName || '';
+  const initials = (shownName || account.email || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+
+  const startEdit = () => { setName(shownName); setUser(s.username); setError(null); setEditing(true); };
+  const save = async () => {
+    const n = name.trim();
+    const u = user.trim().toLowerCase();
+    if (!n) { setError('Add a display name.'); return; }
+    if (n.length > 40) { setError('Display name can be up to 40 characters.'); return; }
+    if (u && !USERNAME_RE.test(u)) { setError('Username needs 3–20 characters: lowercase letters, numbers, _ or .'); return; }
+    setSaving(true);
+    try {
+      set({ displayName: n, username: u });
+      if (signedIn) await updateDisplayName(n);
+      setEditing(false);
+      toast('Profile saved');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  let syncText: React.ReactNode = 'Not signed in';
+  if (signedIn) {
+    if (sync.phase === 'error' || sync.phase === 'offline') syncText = <span style={{ color: 'var(--danger)' }}>{sync.error ?? 'Sync problem'}</span>;
+    else if (sync.phase === 'pushing' || sync.phase === 'pulling') syncText = 'Syncing…';
+    else if (sync.phase === 'needs-choice') syncText = <Link to="/account" className="link">Choose how to sync ›</Link>;
+    else syncText = sync.lastSyncedAt ? `Synced ${timeAgo(sync.lastSyncedAt)}` : 'Signed in';
+  } else if (!account.configured) syncText = 'Accounts not set up';
+
+  return (
+    <section aria-label="Your profile" style={{ padding: '20px 0', borderBottom: '1px solid var(--hairline)' }}>
+      <div className="row" style={{ gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div aria-hidden style={{ width: 64, height: 64, borderRadius: 999, background: 'var(--accent-soft)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-head)', fontWeight: 700, fontSize: 22, flex: 'none' }}>
+          {initials}
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="head" style={{ fontSize: 20, fontWeight: 700 }}>{shownName || 'No name yet'}</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{s.username ? `@${s.username}` : 'No username'}</div>
+        </div>
+        {!editing && <button type="button" className="pill sm" onClick={startEdit}><Icon name="edit" size={14} /> Edit profile</button>}
+      </div>
+
+      {editing && (
+        <form onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16, maxWidth: 420 }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }} className="muted">
+            Display name
+            <input className="input" style={{ borderRadius: 12, color: 'var(--text)' }} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }} className="muted">
+            Username
+            <input className="input" style={{ borderRadius: 12, color: 'var(--text)' }} value={user} maxLength={20} placeholder="e.g. kieron"
+              onChange={(e) => setUser(e.target.value.toLowerCase().replace(/\s+/g, ''))} aria-describedby="username-help" />
+            <span id="username-help" className="faint" style={{ fontSize: 11 }}>3–20 characters: lowercase letters, numbers, _ or .</span>
+          </label>
+          {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 13 }}>{error}</div>}
+          <div className="row" style={{ gap: 8 }}>
+            <button type="submit" className="pill primary sm" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+            <button type="button" className="pill sm" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </form>
+      )}
+
+      <div style={{ marginTop: 16 }}>
+        <DetailRow label="Email">{account.email ?? <>Not signed in · <Link to="/account" className="link">Sign in or create an account</Link></>}</DetailRow>
+        <DetailRow label="Account sync">{syncText}</DetailRow>
+        <DetailRow label="Spotify">
+          {spotify.connected
+            ? <>Connected as {spotify.profile?.displayName ?? 'your account'}{spotify.profile?.product ? ` · ${spotify.profile.product === 'premium' ? 'Premium' : 'Free'}` : ''}</>
+            : 'Not connected'}
+        </DetailRow>
+      </div>
+      <div className="faint" style={{ fontSize: 11, marginTop: 6 }}>Your name shows on Home and Your Stats{signedIn ? ' and is saved to your Drift account' : ''}.</div>
+    </section>
+  );
+}
+
+function ConnectedAccounts() {
+  const spotify = useSpotifyAuth();
+  const rows: { name: string; on: boolean; text: string }[] = [
+    { name: 'Spotify', on: spotify.connected, text: spotify.connected ? `Connected as ${spotify.profile?.displayName ?? 'your account'}` : spotify.configured ? 'Not connected' : 'Not set up' },
+    { name: 'Last.fm', on: hasLastfmKey(), text: hasLastfmKey() ? 'Genres on' : 'Not set up' },
+    { name: 'YouTube', on: hasApiKey(), text: hasApiKey() ? 'Automatic matching on' : 'Paste links only' },
+    { name: 'ListenBrainz', on: false, text: 'Not available yet' },
+  ];
+  return (
+    <div style={{ padding: '16px 0', borderBottom: '1px solid var(--hairline)' }}>
+      <div style={{ fontWeight: 600 }}>Connected accounts</div>
+      <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>
+        {rows.map((r) => (
+          <li key={r.name} className="row" style={{ gap: 10, padding: '6px 0', fontSize: 13 }}>
+            <StatusDot on={r.on} />
+            <span style={{ width: 110, fontWeight: 600 }}>{r.name}</span>
+            <span className="muted">{r.text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function AccountSection({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void }) {
   return (
     <div>
-      <Row label="Display name" htmlFor="set-name" help="Shown on your stats and to testers you invite.">
-        <input id="set-name" className="input" style={{ width: 260, borderRadius: 12 }} value={s.displayName} placeholder="Your name" onChange={(e) => set({ displayName: e.target.value })} />
-      </Row>
-      <Row label="Username" htmlFor="set-user">
-        <input id="set-user" className="input" style={{ width: 260, borderRadius: 12 }} value={s.username} placeholder="username" onChange={(e) => set({ username: e.target.value.replace(/\s+/g, '') })} />
-      </Row>
-      <Row label="Connected accounts" help="Spotify, Last.fm and ListenBrainz are all optional.">
-        <span className="muted" style={{ fontSize: 13 }}>Spotify · Last.fm · ListenBrainz: not connected</span>
-      </Row>
+      <ProfileCard s={s} set={set} />
+      <ConnectedAccounts />
       <div style={{ paddingTop: 16 }}><Link to="/import" className="link">Manage in Import &amp; Connect ›</Link></div>
     </div>
   );
@@ -261,55 +394,21 @@ function AppearanceSection({ s, set }: { s: Settings; set: (p: Partial<Settings>
   );
 }
 
-type Visibility = { stats: boolean; library: boolean; playlists: boolean };
-
 function TestersSection() {
-  const [invites, setInvites] = useState<string[]>(() => readLocal<string[]>('drift-invites', []));
-  const [vis, setVis] = useState<Visibility>(() => readLocal<Visibility>('drift-tester-visibility', { stats: true, library: false, playlists: true }));
-  const [draft, setDraft] = useState('');
-  useEffect(() => writeLocal('drift-invites', invites), [invites]);
-  useEffect(() => writeLocal('drift-tester-visibility', vis), [vis]);
-  const invite = () => {
-    const v = draft.trim();
-    if (!v || invites.includes(v)) return;
-    setInvites([...invites, v]);
-    setDraft('');
-  };
   return (
-    <div>
-      <div style={{ padding: '16px 0', borderBottom: '1px solid var(--hairline)' }}>
-        <label htmlFor="set-invite" style={{ fontWeight: 600 }}>Invite someone you know</label>
-        <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Invites will be sent once accounts exist. Up to 5 people can connect Spotify.</div>
-        <form className="row" style={{ marginTop: 12, gap: 8, flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); invite(); }}>
-          <input id="set-invite" className="input" style={{ maxWidth: 320 }} value={draft} placeholder="Email or username" onChange={(e) => setDraft(e.target.value)} />
-          <button type="submit" className="pill primary" disabled={!draft.trim()}>Invite</button>
-        </form>
-        {invites.length > 0 && (
-          <ul style={{ listStyle: 'none', padding: 0, margin: '14px 0 0' }}>
-            {invites.map((i) => (
-              <li key={i} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--hairline)', maxWidth: 420 }}>
-                <span className="truncate">{i}</span>
-                <span className="row" style={{ gap: 8 }}>
-                  <span className="faint" style={{ fontSize: 12 }}>Pending</span>
-                  <button type="button" className="icon-btn sm" aria-label={`Remove invite for ${i}`} onClick={() => setInvites(invites.filter((x) => x !== i))}><Icon name="close" size={14} /></button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div style={{ padding: '16px 0' }}>
-        <div style={{ fontWeight: 600 }}>What testers can see</div>
-        <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Only people you invite. Nothing is public.</div>
-        <div style={{ display: 'flex', gap: 24, marginTop: 12, flexWrap: 'wrap' }}>
-          {(['stats', 'library', 'playlists'] as const).map((k) => (
-            <label key={k} className="row" style={{ gap: 8 }}>
-              <input type="checkbox" checked={vis[k]} onChange={(e) => setVis({ ...vis, [k]: e.target.checked })} />
-              {k === 'stats' ? 'Your stats' : k === 'library' ? 'Your library' : 'Your playlists'}
-            </label>
-          ))}
-        </div>
-      </div>
+    <div style={{ padding: '16px 0' }}>
+      <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.6, maxWidth: 560 }}>
+        Inviting testers is coming once accounts are set up for sharing. For now, testers need adding to your Spotify developer app (up to 5).
+      </p>
+      <details style={{ marginTop: 14, fontSize: 13 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600, minHeight: 32 }}>How to add testers</summary>
+        <ol style={{ margin: '8px 0 0', paddingLeft: 20, lineHeight: 1.8 }} className="muted">
+          <li>Go to <a className="link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com/dashboard</a> and open your Drift app.</li>
+          <li>Open <strong>User Management</strong>.</li>
+          <li>Add each tester's name and the email address of their Spotify account (up to 5 people).</li>
+          <li>They can then open Drift and connect Spotify. Without Premium they'll hear songs through YouTube or their own files.</li>
+        </ol>
+      </details>
     </div>
   );
 }
@@ -355,14 +454,13 @@ export default function SettingsPage() {
   const section: SectionId = raw && ids.includes(raw) ? raw : 'smartflow';
 
   const accentName = ACCENTS.find((a) => a.id === settings.accent)?.name ?? 'Soft Blue';
-  const invitesCount = readLocal<string[]>('drift-invites', []).length;
   const tiles: { id: SectionId; icon: string; title: string; summary: string }[] = [
-    { id: 'account', icon: 'home', title: 'Account', summary: settings.displayName ? `${settings.displayName}${settings.username ? ` · @${settings.username}` : ''}` : 'Name and connected accounts' },
+    { id: 'account', icon: 'home', title: 'Account', summary: settings.displayName ? `${settings.displayName}${settings.username ? ` · @${settings.username}` : ''}` : 'Profile and connected accounts' },
     { id: 'playback', icon: 'play', title: 'Playback', summary: `${settings.sourceOrder.map((s) => SOURCE_NAME[s].split(' ')[0]).join(' → ')} · crossfade ${settings.crossfadeSec}s${settings.normalise ? ` · ${NORMALISE_LEVELS.find((l) => l.id === (settings.normaliseLevel ?? 'normal'))?.name.toLowerCase()} level` : ''}` },
     { id: 'smartflow', icon: 'similar', title: 'Smart Flow', summary: `${settings.autoFollow ? 'On' : 'Off'} · ${MODE_NAME[settings.flowMode]}` },
     { id: 'stats', icon: 'stats', title: 'Stats', summary: `Plays count after ${settings.countPlayAfterSec}s · device time zone` },
     { id: 'appearance', icon: 'settings', title: 'Appearance', summary: `Accent: ${accentName}` },
-    { id: 'testers', icon: 'plus', title: 'Testers & privacy', summary: invitesCount ? `${invitesCount} invited` : 'Invite people you know' },
+    { id: 'testers', icon: 'plus', title: 'Testers & privacy', summary: 'How to add testers' },
     { id: 'data', icon: 'import', title: 'Data', summary: `${plays.toLocaleString()} plays stored in this browser` },
   ];
   const current = tiles.find((t) => t.id === section)!;

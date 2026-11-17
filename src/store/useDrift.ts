@@ -1,34 +1,28 @@
 // Single app store. Persisted to IndexedDB (histories can be tens of MB, too big for localStorage).
 import { create } from 'zustand';
-import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 import type { Play, Playlist, QueueItem, Settings, Track } from '../types';
 import { makeSampleLibrary } from '../data/sample';
 import { buildFlow, pickMoodSeed } from '../lib/smartflow';
 
-// Saving is debounced: the store changes several times a second while music plays, and re-saving a large
-// listening history on every change was slow enough for saves to fall behind (and be lost on reload).
-const pendingWrites = new Map<string, string>();
-let writeTimer: number | null = null;
-async function flushWrites() {
-  const entries = [...pendingWrites.entries()];
-  pendingWrites.clear();
-  for (const [k, v] of entries) await idbSet(k, v);
-}
-if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => { void flushWrites(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void flushWrites(); });
-}
-const idbStorage: StateStorage = {
-  getItem: async (name) => (await idbGet<string>(name)) ?? null,
-  // Leading edge: a change saves straight away; further changes in the next second are combined into one save.
-  setItem: async (name, value) => {
-    pendingWrites.set(name, value);
-    if (writeTimer != null) return;
-    void flushWrites();
-    writeTimer = window.setTimeout(() => { writeTimer = null; if (pendingWrites.size) void flushWrites(); }, 1000);
+// Saving: the store changes several times a second while music plays (song position), but the saved
+// fields only change occasionally. Compare each saved field by reference and write only when one changed,
+// immediately, so nothing is lost on reload and a large history isn't re-saved constantly.
+let lastSaved: Record<string, unknown> | null = null;
+const idbStorage: PersistStorage<unknown> = {
+  getItem: async (name) => {
+    const raw = await idbGet<string>(name);
+    if (!raw) return null;
+    try { return JSON.parse(raw) as StorageValue<unknown>; } catch { return null; }
   },
-  removeItem: async (name) => { pendingWrites.delete(name); await idbDel(name); },
+  setItem: async (name, value) => {
+    const state = value.state as Record<string, unknown>;
+    if (lastSaved && Object.keys(state).every((k) => state[k] === lastSaved![k])) return;
+    lastSaved = { ...state };
+    await idbSet(name, JSON.stringify(value));
+  },
+  removeItem: async (name) => { lastSaved = null; await idbDel(name); },
 };
 
 export type Repeat = 'off' | 'all' | 'one';
@@ -237,6 +231,11 @@ export const useDrift = create<DriftState>()(
         const st = get();
         const prevId = st.currentId;
         let queue = opts?.queue ?? st.queue.filter((q) => q.trackId !== trackId);
+        // "Shuffle by default": clicking a song in a playlist turns shuffle on.
+        if (opts?.playlistId && !opts.advancing && st.settings.shuffleDefault && !st.shuffle) {
+          set({ shuffle: true });
+          st.shuffle = true;
+        }
         // Clicking a song inside a playlist: with shuffle on, the rest of the playlist follows in a fresh
         // shuffled order (shuffle stays on). With shuffle off, the caller's order (songs after the click) is kept.
         if (opts?.playlistId && !opts.advancing && st.shuffle) {
@@ -275,7 +274,7 @@ export const useDrift = create<DriftState>()(
         const st = get();
         const pl = st.playlists.find((p) => p.id === playlistId);
         if (!pl || !pl.trackIds.length) return;
-        const doShuffle = opts?.shuffle ?? st.shuffle;
+        const doShuffle = opts?.shuffle ?? (st.settings.shuffleDefault || st.shuffle);
         const order = doShuffle ? shuffled(pl.trackIds) : pl.trackIds.slice();
         const [first, ...rest] = order;
         set({ shuffle: doShuffle });
@@ -409,7 +408,7 @@ export const useDrift = create<DriftState>()(
     }),
     {
       name: 'drift-store-v1',
-      storage: createJSONStorage(() => idbStorage),
+      storage: idbStorage as PersistStorage<Partial<DriftState>>,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<DriftState>;
         // Start from the current defaults so new settings appear and removed ones (gapless, compact,
@@ -448,6 +447,20 @@ if (typeof window !== 'undefined') {
       if (added) earlyRecord = { instance: playInstance, ts: added.ts };
     }
   }, 1000);
+}
+
+// "Shuffle by default": start each browser session with shuffle matching the setting (once, so it never
+// fights the shuffle button mid-session).
+if (typeof window !== 'undefined') {
+  const applyShuffleDefault = () => {
+    try {
+      if (sessionStorage.getItem('drift-shuffle-init')) return;
+      sessionStorage.setItem('drift-shuffle-init', '1');
+    } catch { /* storage unavailable */ }
+    const st = useDrift.getState();
+    if (st.settings.shuffleDefault && !st.shuffle) useDrift.setState({ shuffle: true });
+  };
+  if (useDrift.persist.hasHydrated()) applyShuffleDefault(); else useDrift.persist.onFinishHydration(applyShuffleDefault);
 }
 
 /** Convenience selectors */
