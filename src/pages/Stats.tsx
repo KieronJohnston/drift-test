@@ -1,5 +1,5 @@
 // Your Stats: full dashboard (design B3).
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import type { Play, TimeRange } from '../types';
@@ -25,13 +25,35 @@ function TrendMark({ trend }: { trend: Trend }) {
   return <span role="img" aria-label={m.label} title={m.label} style={{ fontSize: 11, fontWeight: 700, color: m.color, flex: 'none' }}>{m.text}</span>;
 }
 
+const PREVIEW = 6;
+const PAGE = 48;
+
 function TopRow({ title, items, round, onPlay }: { title: string; items: RankedItem[]; round?: boolean; onPlay?: (it: RankedItem) => void }) {
+  // Shows the top 6; "See all" opens the full list (48 at a time so huge histories stay quick).
+  const [limit, setLimit] = useState(PREVIEW);
+  const expanded = limit > PREVIEW;
+  const visible = items.slice(0, limit);
+  const ref = useRef<HTMLElement>(null);
+  const collapse = () => {
+    setLimit(PREVIEW);
+    const el = ref.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
   return (
-    <section className="section" aria-label={title}>
-      <div className="section-head"><h2>{title}</h2></div>
+    <section ref={ref} className="section" aria-label={title}>
+      <div className="section-head">
+        <h2>{title}</h2>
+        {items.length > PREVIEW && (
+          <button type="button" className="link" onClick={() => (expanded ? collapse() : setLimit(PAGE))}
+            style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontSize: 13 }}>
+            {expanded ? 'Show less' : `See all ${formatCount(items.length)}`}
+          </button>
+        )}
+      </div>
       {items.length === 0 ? <div className="muted" style={{ fontSize: 13 }}>Nothing yet for this period.</div> : (
+        <>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 20 }}>
-          {items.map((it) => {
+          {visible.map((it) => {
             const body = (
               <>
                 <Cover hue={it.hue} label={it.name} fill round={round} radius="var(--radius-card)" src={it.art} />
@@ -48,6 +70,17 @@ function TopRow({ title, items, round, onPlay }: { title: string; items: RankedI
             ) : <div key={it.key} style={{ minWidth: 0 }}>{body}</div>;
           })}
         </div>
+        {expanded && (
+          <div className="row" style={{ gap: 10, justifyContent: 'center', marginTop: 20 }}>
+            {items.length > limit && (
+              <button type="button" className="pill sm" onClick={() => setLimit((l) => l + PAGE)}>
+                Show more ({formatCount(items.length - limit)} left)
+              </button>
+            )}
+            <button type="button" className="pill sm" onClick={collapse}>Show less</button>
+          </div>
+        )}
+        </>
       )}
     </section>
   );

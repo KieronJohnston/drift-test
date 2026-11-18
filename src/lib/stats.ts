@@ -69,7 +69,7 @@ function rankMap(m: Map<string, Agg>): Map<string, number> {
   return r;
 }
 
-function topOf(m: Map<string, Agg>, prev: Map<string, Agg> | null, tracksById: Record<string, Track>, n = 6): RankedItem[] {
+function topOf(m: Map<string, Agg>, prev: Map<string, Agg> | null, tracksById: Record<string, Track>, n = Infinity): RankedItem[] {
   const prevRank = prev ? rankMap(prev) : null;
   return Array.from(m.entries())
     .sort((a, b) => b[1].ms - a[1].ms)
