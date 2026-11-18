@@ -1,3 +1,4 @@
+import { Logo } from '../components/Logo';
 // /callback: Spotify sends the user back here after they approve Drift.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -20,7 +21,7 @@ export default function SpotifyCallbackPage() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
       <div role="status" aria-live="polite" style={{ maxWidth: 440, display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'flex-start' }}>
-        <div aria-hidden style={{ width: 36, height: 36, borderRadius: 999, border: '2px solid var(--accent)' }} />
+        <Logo size={36} />
         {error ? (
           <>
             <h1 style={{ fontSize: 22 }}>Couldn't connect Spotify</h1>

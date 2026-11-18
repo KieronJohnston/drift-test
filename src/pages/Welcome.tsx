@@ -1,3 +1,4 @@
+import { Logo } from '../components/Logo';
 // Welcome flow (/welcome): three optional steps. Nothing is required to start listening.
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -48,7 +49,7 @@ export default function WelcomePage() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: '32px 56px' }}>
       <div className="row" style={{ gap: 10 }}>
-        <div aria-hidden style={{ width: 28, height: 28, borderRadius: 999, border: '2px solid var(--accent)' }} />
+        <Logo size={28} />
         <span className="head" style={{ fontWeight: 700, fontSize: 16 }}>Drift</span>
       </div>
 

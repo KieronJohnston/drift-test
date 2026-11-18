@@ -1,3 +1,4 @@
+import { Logo } from '../components/Logo';
 // Full-screen Now Playing: big cover, Lyrics / Up next / Why this song tabs, full controls.
 import { useEffect, useRef } from 'react';
 import { useLyrics, currentLineIndex } from '../lib/lyrics';
@@ -164,7 +165,7 @@ export default function NowPlayingPage() {
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: '28px 56px 32px', background: 'var(--bg)' }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <div className="row" style={{ gap: 10 }}>
-          <span aria-hidden style={{ width: 26, height: 26, borderRadius: 999, border: '2px solid var(--accent)' }} />
+          <Logo size={26} />
           <span className="head" style={{ fontWeight: 700, fontSize: 15 }}>Drift</span>
           {fromPl && <span className="muted" style={{ fontSize: 12, marginLeft: 12 }}>Playing from {fromPl.name}</span>}
         </div>

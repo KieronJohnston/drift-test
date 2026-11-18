@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { Cover, SourceBadge, TrackCover, formatMs, AddToPlaylist, Slider } from '../components/ui';
 import { seekTo, skipNext, playbackModeFor, activeSource } from '../player/engine';
 import { YouTubePanel } from '../components/YouTubePanel';
+import { Logo, logoMarkup } from '../components/Logo';
 import { useLyrics, currentLineIndex } from '../lib/lyrics';
 import * as spotifyPlayer from '../player/spotifyPlayer';
 
@@ -27,7 +28,7 @@ function Sidebar() {
   return (
     <nav aria-label="Main" style={{ width: collapsed ? 'var(--sidebar-w-collapsed)' : 'var(--sidebar-w)', flex: 'none', borderRight: '1px solid var(--hairline)', padding: collapsed ? '28px 0' : '32px 28px', display: 'flex', flexDirection: 'column', alignItems: collapsed ? 'center' : 'stretch', gap: 4, transition: 'width 180ms ease', overflow: 'hidden' }}>
       <div style={{ display: 'flex', flexDirection: collapsed ? 'column' : 'row', alignItems: 'center', gap: collapsed ? 14 : 10, marginBottom: collapsed ? 20 : 28 }}>
-        <div aria-hidden style={{ width: 30, height: 30, flex: 'none', borderRadius: 999, border: '2px solid var(--accent)' }} />
+        <Logo size={30} />
         {!collapsed && <span className="head" style={{ fontWeight: 700, fontSize: 17 }}>Drift</span>}
         <button type="button" className="icon-btn sm" onClick={toggleNav} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} style={{ marginLeft: collapsed ? 0 : 'auto', color: 'var(--text-muted)' }}>
           <Icon name="sidebar" />
@@ -202,12 +203,24 @@ function PlayerBar() {
   );
 }
 
+const ACCENT_HEX: Record<string, string> = { blue: '#8CB8FF', lavender: '#B9A6FF', coral: '#FF8A73', amber: '#FFC163', rose: '#FF8FB8', ice: '#A8E6FF', silver: '#C9CCD3', white: '#2F66D0' };
+
 export function useThemeSync() {
   const accent = useDrift((s) => s.settings.accent);
   useEffect(() => {
     const el = document.documentElement;
     el.dataset.theme = accent === 'white' ? 'light' : 'dark';
     el.dataset.accent = accent;
+  }, [accent]);
+  // Browser tab icon: the logo on a dark rounded tile, in the accent colour.
+  useEffect(() => {
+    const color = ACCENT_HEX[accent] ?? '#8CB8FF';
+    const tile = accent === 'white' ? '#FFFFFF' : '#0E0F13';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="${tile}"/><g transform="translate(14 14) scale(0.72)">${logoMarkup(color)}</g></svg>`;
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+    link.type = 'image/svg+xml';
+    link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   }, [accent]);
 }
 
