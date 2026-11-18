@@ -460,7 +460,7 @@ function PlaybackOrder() {
 export default function ImportPage() {
   const usingSample = useDrift((s) => s.usingSample);
   const loadSample = useDrift((s) => s.loadSample);
-  const clearEverything = useDrift((s) => s.clearEverything);
+  const clearSample = useDrift((s) => s.clearSample);
   const [playlists, setPlaylists] = useState<ParsedPlaylist[]>([]);
   return (
     <div className="page" style={{ maxWidth: 980 }}>
@@ -470,7 +470,7 @@ export default function ImportPage() {
         <div role="status" className="row" style={{ marginTop: 16, gap: 10, fontSize: 13, flexWrap: 'wrap' }}>
           <span>You're exploring sample data.</span>
           <button type="button" className="link" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-            onClick={() => { if (window.confirm('Clear the sample data? Your settings stay.')) clearEverything(); }}>Clear it</button>
+            onClick={() => { if (window.confirm('Remove the sample data? Your own songs, playlists and listening stay.')) clearSample(); }}>Clear it</button>
         </div>
       ) : (
         <button type="button" className="link" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', marginTop: 16 }} onClick={loadSample}>

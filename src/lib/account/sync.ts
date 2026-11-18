@@ -56,7 +56,27 @@ function hasLocalData(): boolean {
   return Object.keys(s.tracks).length > 0 || s.plays.length > 0 || s.playlists.some((p) => p.id !== 'liked' || p.trackIds.length > 0);
 }
 
-const playKey = (p: Play) => `${p.ts}|${p.trackId ?? p.master_metadata_track_name ?? ''}|${p.ms_played}`;
+// A play is identified by when it started and which song it was. (Not by length: a play is saved when it first
+// counts, then its length grows as you keep listening.)
+const playKey = (p: Play) => `${p.ts}|${p.trackId ?? p.master_metadata_track_name ?? ''}`;
+
+/** Keep one copy of each play, with the longest listening time. */
+function collapsePlays(plays: Play[]): Play[] {
+  const best = new Map<string, Play>();
+  for (const p of plays) {
+    const k = playKey(p);
+    const prev = best.get(k);
+    if (!prev || p.ms_played > prev.ms_played) best.set(k, p);
+  }
+  return Array.from(best.values()).sort((a, b) => a.ts.localeCompare(b.ts));
+}
+
+/** A play that may still be growing (the song could still be playing) isn't uploaded yet. */
+function stillGrowing(p: Play, now: number): boolean {
+  const t = p.trackId ? useDrift.getState().tracks[p.trackId] : undefined;
+  const window = (t?.durationMs ?? 15 * 60000) + 60000;
+  return Date.parse(p.ts) + window > now;
+}
 
 /* ---------- push ---------- */
 
@@ -71,7 +91,10 @@ async function pushState(uid: string) {
 
 async function pushPlays(uid: string, since: string | null): Promise<string | null> {
   const sb = getSupabase()!;
-  const plays = useDrift.getState().plays.filter((p) => !since || p.ts > since);
+  const now = Date.now();
+  const all = useDrift.getState().plays.filter((p) => !since || p.ts > since);
+  const cut = all.findIndex((p) => stillGrowing(p, now));
+  const plays = cut === -1 ? all : all.slice(0, cut);
   let newest = since;
   for (let i = 0; i < plays.length; i += BATCH) {
     const chunk = plays.slice(i, i + BATCH);
@@ -156,9 +179,9 @@ export async function pullAll(): Promise<void> {
     }
     const plays = await pullPlays(uid);
     if (plays.length) {
-      const have = new Set(useDrift.getState().plays.map(playKey));
-      const fresh = plays.filter((p) => !have.has(playKey(p)));
-      if (fresh.length) store.importPlays(fresh);
+      const local = useDrift.getState().plays;
+      const merged = collapsePlays([...local, ...plays]);
+      if (merged.length !== local.length || merged.some((p, i) => p !== local[i])) useDrift.setState({ plays: merged });
     }
     const now = new Date().toISOString();
     const newestRemote = plays.length ? plays[plays.length - 1].ts : null;

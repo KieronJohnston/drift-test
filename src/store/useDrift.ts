@@ -95,6 +95,8 @@ export interface DriftState {
   loadSample: () => void;
   clearImportedHistory: () => void;
   clearEverything: () => void;
+  /** Remove only the sample songs, plays and playlists; your own library and listening stay. */
+  clearSample: () => void;
   createPlaylist: (name: string, trackIds?: string[], opts?: { origin?: Playlist['origin']; description?: string }) => string;
   updatePlaylist: (id: string, patch: Partial<Pick<Playlist, 'name' | 'description' | 'trackIds' | 'hue'>>) => void;
   deletePlaylist: (id: string) => void;
@@ -170,20 +172,40 @@ export const useDrift = create<DriftState>()(
       }),
 
       importPlays: (incoming) => {
-        const existing = new Set(get().plays.map((p) => `${p.ts}|${p.master_metadata_track_name}|${p.ms_played}`));
-        const fresh = incoming.filter((p) => !existing.has(`${p.ts}|${p.master_metadata_track_name}|${p.ms_played}`));
+        const existing = new Set(get().plays.map((p) => `${p.ts}|${p.master_metadata_track_name}`));
+        const fresh = incoming.filter((p) => !existing.has(`${p.ts}|${p.master_metadata_track_name}`));
         set((s) => ({ plays: [...s.plays, ...fresh].sort((a, b) => a.ts.localeCompare(b.ts)) }));
         return { added: fresh.length, skippedDuplicates: incoming.length - fresh.length };
       },
 
       loadSample: () => {
+        // Sample data is added alongside your own library (never replaces it), so clearing it later is safe.
         const { tracks, playlists, plays } = makeSampleLibrary();
-        set({
-          tracks: Object.fromEntries(tracks.map((t) => [t.id, t])),
-          playlists,
-          plays,
-          usingSample: true,
+        set((s) => {
+          const sampleLiked = playlists.find((p) => p.id === 'liked')?.trackIds ?? [];
+          const mine = s.playlists.map((p) => (p.id === 'liked' ? { ...p, trackIds: [...p.trackIds, ...sampleLiked.filter((id) => !p.trackIds.includes(id))] } : p));
+          return {
+            tracks: { ...s.tracks, ...Object.fromEntries(tracks.map((t) => [t.id, t])) },
+            playlists: [...mine, ...playlists.filter((p) => p.id !== 'liked' && !s.playlists.some((x) => x.id === p.id))],
+            plays: [...s.plays, ...plays].sort((a, b) => a.ts.localeCompare(b.ts)),
+            usingSample: true,
+          };
         });
+      },
+
+      clearSample: () => {
+        const isSample = (id?: string | null) => !!id && id.startsWith('sample-');
+        set((s) => ({
+          tracks: Object.fromEntries(Object.entries(s.tracks).filter(([id]) => !isSample(id))),
+          plays: s.plays.filter((p) => !isSample(p.trackId)),
+          playlists: s.playlists
+            .filter((p) => !(p.name.startsWith('Sample Playlist') && /^pl-\d+$/.test(p.id)))
+            .map((p) => ({ ...p, trackIds: p.trackIds.filter((id) => !isSample(id)) })),
+          queue: s.queue.filter((q) => !isSample(q.trackId)),
+          history: s.history.filter((id) => !isSample(id)),
+          ...(isSample(s.currentId) ? { currentId: null, isPlaying: false, positionMs: 0 } : {}),
+          usingSample: false,
+        }));
       },
 
       clearImportedHistory: () => set({ plays: [] }),

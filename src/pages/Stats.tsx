@@ -2,9 +2,9 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
-import type { TimeRange } from '../types';
+import type { Play, TimeRange } from '../types';
 import { computeStats, DAY_NAMES, DAY_NAMES_LONG, formatHour, type RankedItem, type Trend } from '../lib/stats';
-import { Cover, formatCount } from '../components/ui';
+import { Cover, TrackCover, formatCount } from '../components/ui';
 
 const RANGES: { id: TimeRange; label: string }[] = [
   { id: '4w', label: '4 weeks' },
@@ -40,12 +40,64 @@ function TopRow({ title, items, round, onPlay }: { title: string; items: RankedI
                   <TrendMark trend={it.trend} />
                 </div>
                 {it.sub && <div className="truncate muted" style={{ fontSize: 12 }}>{it.sub}</div>}
-                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{formatCount(it.minutes)} min · {formatCount(it.streams)} streams</div>
+                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{formatCount(it.minutes)} min · {formatCount(it.streams)} {it.streams === 1 ? 'stream' : 'streams'}</div>
               </>
             );
             return onPlay && it.trackId ? (
               <button key={it.key} type="button" onClick={() => onPlay(it)} aria-label={`Play ${it.name}`} style={{ border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0, color: 'inherit' }}>{body}</button>
             ) : <div key={it.key} style={{ minWidth: 0 }}>{body}</div>;
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function timeAgo(ts: string): string {
+  const s = Math.max(0, (Date.now() - Date.parse(ts)) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} hr ago`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+
+/** Your latest listens, newest first, so a song shows up here the moment it counts. */
+function RecentlyPlayed({ plays }: { plays: Play[] }) {
+  const tracks = useDrift((s) => s.tracks);
+  const playTrack = useDrift((s) => s.playTrack);
+  const recent = useMemo(() => {
+    const out: Play[] = [];
+    for (let i = plays.length - 1; i >= 0 && out.length < 8; i--) {
+      const p = plays[i];
+      // Only what you actually played in Drift (imported and sample history have their own dates).
+      if (!p.drift || !p.master_metadata_track_name || Date.parse(p.ts) > Date.now()) continue;
+      if (out.length && out[out.length - 1].trackId && out[out.length - 1].trackId === p.trackId) continue; // same song back to back
+      out.push(p);
+    }
+    return out;
+  }, [plays]);
+  return (
+    <section className="section" aria-label="Recently played">
+      <div className="section-head"><h2>Recently played</h2></div>
+      {recent.length === 0 ? <div className="muted" style={{ fontSize: 13 }}>Songs you play in Drift show up here once they count as a play.</div> : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 32px' }}>
+          {recent.map((p) => {
+            const t = p.trackId ? tracks[p.trackId] : undefined;
+            const body = (
+              <>
+                {t ? <TrackCover track={t} size={48} radius="12px" /> : <Cover label={p.master_metadata_track_name ?? ''} size={48} radius="12px" />}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="truncate" style={{ fontSize: 14, fontWeight: 600 }}>{p.master_metadata_track_name}</div>
+                  <div className="truncate muted" style={{ fontSize: 12 }}>{p.master_metadata_album_artist_name ?? 'Unknown artist'}</div>
+                </div>
+                <span className="faint" style={{ fontSize: 12, flex: 'none' }}>{timeAgo(p.ts)}</span>
+              </>
+            );
+            const style = { border: 'none', background: 'transparent', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, textAlign: 'left' as const, color: 'inherit' };
+            return t ? (
+              <button key={`${p.ts}|${p.trackId}`} type="button" onClick={() => playTrack(t.id)} aria-label={`Play ${t.title}`} style={{ ...style, cursor: 'pointer' }}>{body}</button>
+            ) : <div key={`${p.ts}|${p.master_metadata_track_name}`} style={style}>{body}</div>;
           })}
         </div>
       )}
@@ -91,16 +143,22 @@ export default function StatsPage() {
   const displayName = useDrift((s) => s.settings.displayName.trim());
   const statsTitle = displayName ? `${displayName.split(/\s+/)[0]}'s stats` : 'Your Stats';
   const playTrack = useDrift((s) => s.playTrack);
+  const clearSample = useDrift((s) => s.clearSample);
   const [range, setRange] = useState<TimeRange>('4w');
+  const hasOther = useMemo(() => plays.some((p) => !p.drift), [plays]);
+  const driftCount = useMemo(() => plays.reduce((n, p) => n + (p.drift ? 1 : 0), 0), [plays]);
+  // With sample data or a big imported history, your Drift listening can be drowned out, so offer a Drift-only view.
+  const [source, setSource] = useState<'all' | 'drift'>(() => (useDrift.getState().usingSample ? 'drift' : 'all'));
+  const shown = useMemo(() => (source === 'drift' ? plays.filter((p) => p.drift) : plays), [plays, source]);
 
   const hasImported = useMemo(() => plays.some((p) => !p.drift), [plays]);
-  const stats = useMemo(() => computeStats(plays, range, { countPlayAfterMs: countAfter * 1000, tracks }), [plays, range, countAfter, tracks]);
+  const stats = useMemo(() => computeStats(shown, range, { countPlayAfterMs: countAfter * 1000, tracks }), [shown, range, countAfter, tracks]);
 
   if (!plays.length) return <EmptyStats />;
 
   const maxCell = Math.max(1, ...stats.heatmap.flat());
   const { totals, habits } = stats;
-  const subtitle = usingSample ? 'Showing sample data' : hasImported ? 'From your Spotify history and Drift listening' : 'From your Drift listening';
+  const subtitle = source === 'drift' ? 'From your Drift listening only' : usingSample ? 'Your Drift listening plus sample data' : hasImported ? 'From your Spotify history and Drift listening' : 'From your Drift listening';
 
   return (
     <div className="page">
@@ -109,13 +167,32 @@ export default function StatsPage() {
           <h1>{statsTitle}</h1>
           <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{subtitle}</div>
         </div>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        {hasOther && (
+          <div role="tablist" aria-label="Which listening" className="tabs" style={{ padding: 4, border: '1px solid var(--border)', borderRadius: 999 }}>
+            {([['all', usingSample ? 'Everything' : 'All history'], ['drift', 'Drift only']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={source === id} onClick={() => setSource(id)}
+                className={`pill sm ${source === id ? 'primary' : ''}`} style={source === id ? undefined : { border: 'none' }}>{label}</button>
+            ))}
+          </div>
+        )}
         <div role="tablist" aria-label="Time range" className="tabs" style={{ padding: 4, border: '1px solid var(--border)', borderRadius: 999 }}>
           {RANGES.map((r) => (
             <button key={r.id} type="button" role="tab" aria-selected={range === r.id} onClick={() => setRange(r.id)}
               className={`pill sm ${range === r.id ? 'primary' : ''}`} style={range === r.id ? undefined : { border: 'none' }}>{r.label}</button>
           ))}
         </div>
+        </div>
       </div>
+
+      {usingSample && (
+        <div role="status" className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 20, padding: '12px 16px', border: '1px solid var(--border)', borderRadius: 'var(--radius-card)' }}>
+          <span style={{ fontSize: 13, flex: 1 }}>Sample data is still loaded, so made-up plays are mixed in with yours. {driftCount ? `You have ${driftCount} real play${driftCount === 1 ? '' : 's'} in Drift.` : ''}</span>
+          <button type="button" className="pill sm" onClick={() => { clearSample(); setSource('all'); }}>Remove sample data</button>
+        </div>
+      )}
+
+      <RecentlyPlayed plays={plays} />
 
       <section className="section" aria-label="Summary" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 48 }}>
         <div style={{ flex: '1 1 300px' }}>
