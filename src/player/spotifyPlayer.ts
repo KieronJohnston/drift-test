@@ -14,7 +14,11 @@ interface SpotifyPlayerOptions {
   getOAuthToken: (cb: (token: string) => void) => void;
   volume?: number;
 }
-interface SdkTrack { uri: string; id: string | null; name: string; duration_ms: number }
+interface SdkTrack { uri: string; id: string | null; name: string; duration_ms: number; linked_from?: { uri: string | null; id: string | null } | null }
+
+// Spotify sometimes swaps in another copy of a song for your country ("relinking"): the player then reports a
+// different URI, with the one we asked for in linked_from. Treat both as the same song.
+const isLoaded = (t: SdkTrack | null | undefined): boolean => !!t && !!loadedUri && (t.uri === loadedUri || t.linked_from?.uri === loadedUri);
 interface SdkState {
   paused: boolean;
   position: number;
@@ -120,12 +124,14 @@ function loadSdkScript(): Promise<void> {
 
 function handleSdkState(s: SdkState | null) {
   if (!s) return;
-  const uri = s.track_window.current_track?.uri ?? null;
+  const cur = s.track_window.current_track;
+  // Report the URI Drift asked for when Spotify relinked it, so the rest of the app recognises the song.
+  const uri = isLoaded(cur) ? loadedUri : cur?.uri ?? null;
   let ended = false;
   if (loadedUri && uri === loadedUri) {
     if (s.position > 0 || !s.paused) hasStartedLoaded = true;
     // Song finished: Spotify resets to position 0 and pauses, or the previous_tracks list now contains it.
-    const inPrevious = s.track_window.previous_tracks.some((t) => t.uri === loadedUri);
+    const inPrevious = s.track_window.previous_tracks.some((t) => isLoaded(t));
     if (hasStartedLoaded && !endedFired && s.paused && (s.position === 0 || inPrevious)) ended = true;
   } else if (loadedUri && hasStartedLoaded && uri !== loadedUri && !endedFired) {
     // Spotify moved on to something else on its own (autoplay): treat our song as finished.

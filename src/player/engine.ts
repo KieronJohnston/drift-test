@@ -267,12 +267,13 @@ export function startEngine() {
     }
   };
 
-  let prev = { id: useDrift.getState().currentId, playing: useDrift.getState().isPlaying, vol: useDrift.getState().volume };
+  let prev = { id: useDrift.getState().currentId, playing: useDrift.getState().isPlaying, vol: useDrift.getState().volume, restart: useDrift.getState().restartToken };
   let prevNorm = '';
   useDrift.subscribe((s) => {
-    if (s.currentId !== prev.id || s.isPlaying !== prev.playing || s.volume !== prev.vol) {
-      prev = { id: s.currentId, playing: s.isPlaying, vol: s.volume };
-      sync();
+    const restarted = s.restartToken !== prev.restart && s.currentId === prev.id;
+    if (s.currentId !== prev.id || s.isPlaying !== prev.playing || s.volume !== prev.vol || s.restartToken !== prev.restart) {
+      prev = { id: s.currentId, playing: s.isPlaying, vol: s.volume, restart: s.restartToken };
+      if (restarted) restartCurrent(); else sync();
     }
     // Normalise setting or the current song's loudness changed: re-apply the gain.
     const t = s.currentId ? s.tracks[s.currentId] : null;
@@ -384,6 +385,21 @@ function currentTrack(): Track | null {
 }
 
 /** Seek that also moves whichever real player is active. */
+/** The same song starts again from the top (replay, Previous, Repeat one). */
+function restartCurrent() {
+  const t = currentTrack();
+  const mode = playbackModeFor(t);
+  lastFinishAt = 0;
+  if (!t) return;
+  if (mode === 'local' && audio) { audio.currentTime = 0; void audio.play().catch(() => useDrift.setState({ isPlaying: false })); return; }
+  // Spotify may have stopped at the end of the song, so start it again rather than just seeking.
+  if (mode === 'spotify' && t.spotifyUri) { sp.playUri(t.spotifyUri, 0).catch(() => { spotifyFailedFor = t.id; reload(); }); return; }
+  if (mode === 'youtube' && ytActive) { yt.seek(0); yt.play(); return; }
+  if (mode === 'youtube') { window.setTimeout(() => void startYouTube(t, 0, true), 0); return; }
+  stopTimer();
+  if (useDrift.getState().isPlaying) startPreviewTimer();
+}
+
 export function seekTo(ms: number) {
   const s = useDrift.getState();
   s.seek(ms);

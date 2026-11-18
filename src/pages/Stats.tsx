@@ -5,6 +5,7 @@ import { useDrift } from '../store/useDrift';
 import type { Play, TimeRange } from '../types';
 import { computeStats, DAY_NAMES, DAY_NAMES_LONG, formatHour, type RankedItem, type Trend } from '../lib/stats';
 import { Cover, TrackCover, formatCount } from '../components/ui';
+import { Icon } from '../components/Icon';
 
 const RANGES: { id: TimeRange; label: string }[] = [
   { id: '4w', label: '4 weeks' },
@@ -95,42 +96,54 @@ function timeAgo(ts: string): string {
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
-/** Your latest listens, newest first, so a song shows up here the moment it counts. */
+/** Your latest six listens in Drift, newest first. The same song played back to back is one card with a count. */
 function RecentlyPlayed({ plays }: { plays: Play[] }) {
   const tracks = useDrift((s) => s.tracks);
   const playTrack = useDrift((s) => s.playTrack);
   const recent = useMemo(() => {
-    const out: Play[] = [];
-    for (let i = plays.length - 1; i >= 0 && out.length < 8; i--) {
+    const out: { play: Play; times: number; ms: number }[] = [];
+    const now = Date.now();
+    for (let i = plays.length - 1; i >= 0; i--) {
       const p = plays[i];
       // Only what you actually played in Drift (imported and sample history have their own dates).
-      if (!p.drift || !p.master_metadata_track_name || Date.parse(p.ts) > Date.now()) continue;
-      if (out.length && out[out.length - 1].trackId && out[out.length - 1].trackId === p.trackId) continue; // same song back to back
-      out.push(p);
+      if (!p.drift || !p.master_metadata_track_name || Date.parse(p.ts) > now) continue;
+      const last = out[out.length - 1];
+      const same = last && (last.play.trackId ? last.play.trackId === p.trackId : last.play.master_metadata_track_name === p.master_metadata_track_name);
+      if (same) { last.times++; last.ms += p.ms_played; continue; }
+      if (out.length === 6) break;
+      out.push({ play: p, times: 1, ms: p.ms_played });
     }
     return out;
   }, [plays]);
   return (
     <section className="section" aria-label="Recently played">
-      <div className="section-head"><h2>Recently played</h2></div>
+      <div className="section-head"><h2>Recently played</h2><span className="muted" style={{ fontSize: 12 }}>Latest in Drift</span></div>
       {recent.length === 0 ? <div className="muted" style={{ fontSize: 13 }}>Songs you play in Drift show up here once they count as a play.</div> : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 32px' }}>
-          {recent.map((p) => {
+        <div className="recent-grid">
+          {recent.map(({ play: p, times, ms }) => {
             const t = p.trackId ? tracks[p.trackId] : undefined;
+            const mins = Math.max(1, Math.round(ms / 60000));
             const body = (
               <>
-                {t ? <TrackCover track={t} size={48} radius="12px" /> : <Cover label={p.master_metadata_track_name ?? ''} size={48} radius="12px" />}
+                <div className="recent-art">
+                  {t ? <TrackCover track={t} size={64} radius="12px" /> : <Cover label={p.master_metadata_track_name ?? ''} size={64} radius="12px" />}
+                  {t && <span className="recent-play" aria-hidden><Icon name="play" size={14} /></span>}
+                </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="truncate" style={{ fontSize: 14, fontWeight: 600 }}>{p.master_metadata_track_name}</div>
-                  <div className="truncate muted" style={{ fontSize: 12 }}>{p.master_metadata_album_artist_name ?? 'Unknown artist'}</div>
+                  <div className="truncate muted" style={{ fontSize: 12, marginTop: 2 }}>{p.master_metadata_album_artist_name ?? 'Unknown artist'}</div>
+                  <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                    <span className="recent-chip">{timeAgo(p.ts)}</span>
+                    <span className="recent-chip">{mins} min</span>
+                    {times > 1 && <span className="recent-chip accent">×{times}</span>}
+                  </div>
                 </div>
-                <span className="faint" style={{ fontSize: 12, flex: 'none' }}>{timeAgo(p.ts)}</span>
               </>
             );
-            const style = { border: 'none', background: 'transparent', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, textAlign: 'left' as const, color: 'inherit' };
+            const key = `${p.ts}|${p.trackId ?? p.master_metadata_track_name}`;
             return t ? (
-              <button key={`${p.ts}|${p.trackId}`} type="button" onClick={() => playTrack(t.id)} aria-label={`Play ${t.title}`} style={{ ...style, cursor: 'pointer' }}>{body}</button>
-            ) : <div key={`${p.ts}|${p.master_metadata_track_name}`} style={style}>{body}</div>;
+              <button key={key} type="button" className="recent-card" onClick={() => playTrack(t.id)} aria-label={`Play ${t.title}${times > 1 ? `, played ${times} times` : ''}`}>{body}</button>
+            ) : <div key={key} className="recent-card">{body}</div>;
           })}
         </div>
       )}
@@ -225,8 +238,6 @@ export default function StatsPage() {
         </div>
       )}
 
-      <RecentlyPlayed plays={plays} />
-
       <section className="section" aria-label="Summary" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 48 }}>
         <div style={{ flex: '1 1 300px' }}>
           <div className="head" style={{ fontSize: 64, fontWeight: 700, lineHeight: 1, color: 'var(--accent)' }}>{totals.minutes.toLocaleString()}</div>
@@ -267,6 +278,8 @@ export default function StatsPage() {
       <TopRow title="Top artists" items={stats.topArtists} round />
       <TopRow title="Top tracks" items={stats.topTracks} onPlay={(it) => it.trackId && playTrack(it.trackId)} />
       <TopRow title="Top albums" items={stats.topAlbums} />
+
+      <RecentlyPlayed plays={plays} />
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 48, padding: '28px 0' }}>
         <section aria-label="When you listen" style={{ flex: '3 1 480px', minWidth: 0 }}>

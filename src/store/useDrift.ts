@@ -5,25 +5,82 @@ import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 import type { Play, Playlist, QueueItem, Settings, Track } from '../types';
 import { makeSampleLibrary } from '../data/sample';
 import { buildFlow, pickMoodSeed } from '../lib/smartflow';
+import { collapsePlays, samePlays } from '../lib/plays';
 
 // Saving: the store changes several times a second while music plays (song position), but the saved
 // fields only change occasionally. Compare each saved field by reference and write only when one changed,
-// immediately, so nothing is lost on reload and a large history isn't re-saved constantly.
+// straight away, so nothing is lost on reload and a large history isn't re-saved constantly.
+//
+// Listening history is never overwritten blindly: each write merges with what's already saved, so a second
+// Drift tab (or anything that saves before your data has loaded) can't wipe listens another tab just saved.
+// Clearing history bumps `playsEpoch`, which tells the merge that the old plays are meant to be gone.
+type Saved = { plays?: Play[]; playsEpoch?: number } & Record<string, unknown>;
 let lastSaved: Record<string, unknown> | null = null;
+let pending: { name: string; value: StorageValue<unknown> } | null = null;
+let writing: Promise<void> | null = null;
+const channel: BroadcastChannel | null = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('drift-store') : null;
+
+async function readSaved(name: string): Promise<StorageValue<Saved> | null> {
+  const raw = await idbGet<string>(name);
+  if (!raw) return null;
+  try { return JSON.parse(raw) as StorageValue<Saved>; } catch { return null; }
+}
+
+/** Combine this tab's plays with the saved ones. Returns the plays and epoch that should win. */
+function mergeWithSaved(mine: Play[], myEpoch: number, saved: Saved | undefined): { plays: Play[]; epoch: number } {
+  const savedEpoch = saved?.playsEpoch ?? 0;
+  const savedPlays = saved?.plays ?? [];
+  if (savedEpoch > myEpoch) return { plays: savedPlays, epoch: savedEpoch }; // history was cleared elsewhere
+  if (savedEpoch < myEpoch) return { plays: mine, epoch: myEpoch };          // this tab cleared it
+  return { plays: collapsePlays(mine, savedPlays), epoch: myEpoch };
+}
+
+/** Bring this tab's in-memory plays up to date with a merge result (only once saved data has loaded). */
+function adoptPlays(plays: Play[], epoch: number) {
+  const st = useDrift.getState();
+  if (!useDrift.persist.hasHydrated()) return;
+  if (st.playsEpoch === epoch && samePlays(st.plays, plays)) return;
+  useDrift.setState({ plays, playsEpoch: epoch });
+}
+
+async function flushWrites() {
+  while (pending) {
+    const { name, value } = pending;
+    pending = null;
+    const state = { ...(value.state as Saved) };
+    const saved = await readSaved(name);
+    const merged = mergeWithSaved(state.plays ?? [], state.playsEpoch ?? 0, saved?.state);
+    state.plays = merged.plays;
+    state.playsEpoch = merged.epoch;
+    await idbSet(name, JSON.stringify({ ...value, state }));
+    adoptPlays(merged.plays, merged.epoch);
+    channel?.postMessage({ type: 'saved', name });
+  }
+}
+
 const idbStorage: PersistStorage<unknown> = {
-  getItem: async (name) => {
-    const raw = await idbGet<string>(name);
-    if (!raw) return null;
-    try { return JSON.parse(raw) as StorageValue<unknown>; } catch { return null; }
-  },
+  getItem: async (name) => readSaved(name) as Promise<StorageValue<unknown> | null>,
   setItem: async (name, value) => {
     const state = value.state as Record<string, unknown>;
     if (lastSaved && Object.keys(state).every((k) => state[k] === lastSaved![k])) return;
     lastSaved = { ...state };
-    await idbSet(name, JSON.stringify(value));
+    pending = { name, value };
+    if (!writing) writing = flushWrites().finally(() => { writing = null; });
+    await writing;
   },
   removeItem: async (name) => { lastSaved = null; await idbDel(name); },
 };
+
+/** Another tab saved (or this tab came back into view): pick up any listens it recorded. */
+async function refreshPlaysFromDisk() {
+  if (!useDrift.persist.hasHydrated()) return;
+  const saved = await readSaved(STORE_NAME);
+  if (!saved) return;
+  const st = useDrift.getState();
+  const merged = mergeWithSaved(st.plays, st.playsEpoch, saved.state);
+  adoptPlays(merged.plays, merged.epoch);
+}
+const STORE_NAME = 'drift-store-v1';
 
 export type Repeat = 'off' | 'all' | 'one';
 
@@ -67,11 +124,15 @@ export interface DriftState {
   tracks: Record<string, Track>;
   playlists: Playlist[];
   plays: Play[];
+  /** Bumped whenever listening history is cleared (see saving above). */
+  playsEpoch: number;
   usingSample: boolean;
   // player
   currentId: string | null;
   isPlaying: boolean;
   positionMs: number;
+  /** Increases when the current song starts again from the top (replay, Previous, Repeat one). Not saved. */
+  restartToken: number;
   volume: number;
   shuffle: boolean;
   repeat: Repeat;
@@ -149,10 +210,12 @@ export const useDrift = create<DriftState>()(
         { id: 'liked', name: 'Liked Songs', trackIds: [], pinned: true, createdAt: nowIso(), updatedAt: nowIso(), origin: 'drift', hue: 220 },
       ],
       plays: [],
+      playsEpoch: 0,
       usingSample: false,
       currentId: null,
       isPlaying: false,
       positionMs: 0,
+      restartToken: 0,
       volume: 0.7,
       shuffle: false,
       repeat: 'off',
@@ -198,6 +261,7 @@ export const useDrift = create<DriftState>()(
         set((s) => ({
           tracks: Object.fromEntries(Object.entries(s.tracks).filter(([id]) => !isSample(id))),
           plays: s.plays.filter((p) => !isSample(p.trackId)),
+          playsEpoch: s.playsEpoch + 1,
           playlists: s.playlists
             .filter((p) => !(p.name.startsWith('Sample Playlist') && /^pl-\d+$/.test(p.id)))
             .map((p) => ({ ...p, trackIds: p.trackIds.filter((id) => !isSample(id)) })),
@@ -208,12 +272,13 @@ export const useDrift = create<DriftState>()(
         }));
       },
 
-      clearImportedHistory: () => set({ plays: [] }),
+      clearImportedHistory: () => set((s) => ({ plays: [], playsEpoch: s.playsEpoch + 1 })),
 
-      clearEverything: () => set({
+      clearEverything: () => set((s) => ({
+        playsEpoch: s.playsEpoch + 1,
         tracks: {}, plays: [], usingSample: false, queue: [], history: [], currentId: null, isPlaying: false, positionMs: 0,
         playlists: [{ id: 'liked', name: 'Liked Songs', trackIds: [], pinned: true, createdAt: nowIso(), updatedAt: nowIso(), origin: 'drift', hue: 220 }],
-      }),
+      })),
 
       createPlaylist: (name, trackIds = [], opts) => {
         const id = `pl-${uid()}`;
@@ -271,10 +336,11 @@ export const useDrift = create<DriftState>()(
           currentId: trackId,
           isPlaying: true,
           positionMs: 0,
+          ...(trackId === prevId ? { restartToken: st.restartToken + 1 } : {}),
           playingFromPlaylistId: opts?.playlistId ?? null,
           currentReason: opts?.reason ?? null,
           flowMood: opts?.keepMood ? st.flowMood : null,
-          history: prevId ? [...st.history, prevId].slice(-200) : st.history,
+          history: prevId && prevId !== trackId ? [...st.history, prevId].slice(-200) : st.history,
           queue,
         });
         get().refillFlow();
@@ -308,7 +374,7 @@ export const useDrift = create<DriftState>()(
       next: () => {
         get().recordCurrent();
         const st = get();
-        if (st.repeat === 'one' && st.currentId) { playInstance++; set({ positionMs: 0, isPlaying: true }); return; }
+        if (st.repeat === 'one' && st.currentId) { playInstance++; set((s) => ({ positionMs: 0, isPlaying: true, restartToken: s.restartToken + 1 })); return; }
         const [head, ...rest] = st.queue;
         if (!head) {
           if (st.repeat === 'all' && st.playingFromPlaylistId) { get().playPlaylist(st.playingFromPlaylistId); return; }
@@ -323,7 +389,7 @@ export const useDrift = create<DriftState>()(
         get().recordCurrent('switched');
         playInstance++;
         const st = get();
-        if (st.positionMs > 3000 || !st.history.length) { set({ positionMs: 0 }); return; }
+        if (st.positionMs > 3000 || !st.history.length) { set((s) => ({ positionMs: 0, isPlaying: true, restartToken: s.restartToken + 1 })); return; }
         const prevId = st.history[st.history.length - 1];
         const queue = st.currentId ? [{ trackId: st.currentId, reason: 'played before', from: 'manual' as const }, ...st.queue] : st.queue;
         set({ currentId: prevId, history: st.history.slice(0, -1), queue, positionMs: 0, isPlaying: true });
@@ -429,7 +495,7 @@ export const useDrift = create<DriftState>()(
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
     }),
     {
-      name: 'drift-store-v1',
+      name: STORE_NAME,
       storage: idbStorage as PersistStorage<Partial<DriftState>>,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<DriftState>;
@@ -443,7 +509,7 @@ export const useDrift = create<DriftState>()(
         return { ...current, ...p, settings };
       },
       partialize: (s) => ({
-        tracks: s.tracks, playlists: s.playlists, plays: s.plays, usingSample: s.usingSample,
+        tracks: s.tracks, playlists: s.playlists, plays: s.plays, playsEpoch: s.playsEpoch, usingSample: s.usingSample,
         volume: s.volume, shuffle: s.shuffle, repeat: s.repeat, navCollapsed: s.navCollapsed,
         panelOpen: s.panelOpen, settings: s.settings, history: s.history,
         currentId: s.currentId, queue: s.queue, playingFromPlaylistId: s.playingFromPlaylistId, currentReason: s.currentReason, flowMood: s.flowMood,
@@ -451,6 +517,12 @@ export const useDrift = create<DriftState>()(
     },
   ),
 );
+
+// Keep several open Drift tabs in step: when one saves, the others pick up its listens.
+if (typeof window !== 'undefined') {
+  channel?.addEventListener('message', (e) => { if ((e.data as { type?: string })?.type === 'saved') void refreshPlaysFromDisk(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshPlaysFromDisk(); });
+}
 
 // Every second while playing: add to the listening clock, and count the play as soon as it passes the
 // "count a play after" setting, so Stats updates mid-song (and survives closing the tab).

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { useDrift } from '../../store/useDrift';
 import type { Play, Playlist, Settings, Track } from '../../types';
 import { getSupabase } from './supabase';
+import { collapsePlays, samePlays } from '../plays';
 import { getAccount, startAuth, subscribeAccount } from './auth';
 
 const VERSION = 1;
@@ -54,21 +55,6 @@ function hasLocalData(): boolean {
   const s = useDrift.getState();
   if (s.usingSample) return false;
   return Object.keys(s.tracks).length > 0 || s.plays.length > 0 || s.playlists.some((p) => p.id !== 'liked' || p.trackIds.length > 0);
-}
-
-// A play is identified by when it started and which song it was. (Not by length: a play is saved when it first
-// counts, then its length grows as you keep listening.)
-const playKey = (p: Play) => `${p.ts}|${p.trackId ?? p.master_metadata_track_name ?? ''}`;
-
-/** Keep one copy of each play, with the longest listening time. */
-function collapsePlays(plays: Play[]): Play[] {
-  const best = new Map<string, Play>();
-  for (const p of plays) {
-    const k = playKey(p);
-    const prev = best.get(k);
-    if (!prev || p.ms_played > prev.ms_played) best.set(k, p);
-  }
-  return Array.from(best.values()).sort((a, b) => a.ts.localeCompare(b.ts));
 }
 
 /** A play that may still be growing (the song could still be playing) isn't uploaded yet. */
@@ -180,8 +166,8 @@ export async function pullAll(): Promise<void> {
     const plays = await pullPlays(uid);
     if (plays.length) {
       const local = useDrift.getState().plays;
-      const merged = collapsePlays([...local, ...plays]);
-      if (merged.length !== local.length || merged.some((p, i) => p !== local[i])) useDrift.setState({ plays: merged });
+      const merged = collapsePlays(local, plays);
+      if (!samePlays(merged, local)) useDrift.setState({ plays: merged });
     }
     const now = new Date().toISOString();
     const newestRemote = plays.length ? plays[plays.length - 1].ts : null;
@@ -233,7 +219,14 @@ function schedulePush() {
   pushTimer = window.setTimeout(() => { pushTimer = null; void pushAll(); }, 5000);
 }
 
+/** Resolves once Drift has loaded this device's saved data (syncing before that could overwrite it). */
+function savedDataLoaded(): Promise<void> {
+  if (useDrift.persist.hasHydrated()) return Promise.resolve();
+  return new Promise((resolve) => { const off = useDrift.persist.onFinishHydration(() => { off(); resolve(); }); });
+}
+
 async function onSignedIn(uid: string) {
+  await savedDataLoaded();
   currentUid = uid;
   const marker = readMarker(uid);
   if (!marker && hasLocalData()) {
