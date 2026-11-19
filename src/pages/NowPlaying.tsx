@@ -1,3 +1,4 @@
+import { spaceTogglesPlayback } from '../lib/keys';
 import { Logo } from '../components/Logo';
 // Full-screen Now Playing: big cover, Lyrics / Up next / Why this song tabs, full controls.
 import { useEffect, useRef } from 'react';
@@ -153,7 +154,7 @@ export default function NowPlayingPage() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (e.key === 'Escape') { if (window.history.length > 1) navigate(-1); else navigate('/'); return; }
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'Space') { e.preventDefault(); useDrift.getState().togglePlay(); }
+      if (spaceTogglesPlayback(e)) { e.preventDefault(); useDrift.getState().togglePlay(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

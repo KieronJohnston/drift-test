@@ -27,6 +27,7 @@ export default function ArtistPage() {
   const [artist, setArtist] = useState<SpArtist | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'not-found'>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   // Resolve ?name= to a Spotify id, or load the artist by id.
   useEffect(() => {
@@ -50,16 +51,27 @@ export default function ArtistPage() {
         }
       } catch (e) {
         if (!alive) return;
+        // Spotify answers 400/404 for an id that doesn't exist.
+        if (e instanceof SpotifyApiError && (e.status === 404 || e.status === 400)) { setStatus('not-found'); return; }
         setError(errText(e)); setStatus('error');
       }
     })();
     return () => { alive = false; };
-  }, [id, nameParam, connected, navigate]);
+  }, [id, nameParam, connected, navigate, attempt]);
 
   const name = artist?.name ?? nameParam;
 
   if (!id && !nameParam) return <div className="page"><EmptyState title="No artist chosen" action={<Link to="/search" className="pill sm">Search</Link>} /></div>;
   if (status === 'loading') return <div className="page"><div className="muted" role="status" style={{ fontSize: 13 }}>Loading artist…</div></div>;
+  if (status === 'not-found' && !nameParam) return <div className="page"><EmptyState title="Artist not found" body="Spotify doesn't have an artist at this link. It may be mistyped, or the artist was removed." action={<Link to="/search" className="pill sm">Search for an artist</Link>} /></div>;
+  // Opened by Spotify id but there's no artist to show: say why instead of an empty header.
+  if (!name) {
+    if (!connected) return <div className="page"><EmptyState title="Connect Spotify to see this artist" body="This link points to an artist on Spotify. Connect Spotify in Import & Connect to open it." action={<Link to="/import" className="pill sm">Import &amp; Connect</Link>} /></div>;
+    return (
+      <div className="page"><EmptyState title="Couldn't load this artist" body={error ?? 'Spotify did not respond.'}
+        action={<div className="row" style={{ gap: 8 }}><button type="button" className="pill sm primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button><Link to="/search" className="pill sm">Back to Search</Link></div>} /></div>
+    );
+  }
   if (status === 'not-found') return <div className="page"><EmptyState title={`Couldn't find “${nameParam}” on Spotify`} body="You can still see their songs in your library." action={<Link to={`/library?tab=artists&id=${encodeURIComponent(nameParam)}`} className="pill sm">Open in Your Library</Link>} /></div>;
 
   return (

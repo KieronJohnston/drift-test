@@ -5,7 +5,7 @@ import { useDrift, useCurrentTrack } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { Cover, SourceBadge, TrackCover, formatMs, AddToPlaylist, Slider } from '../components/ui';
 import { seekTo, skipNext, playbackModeFor, activeSource } from '../player/engine';
-import { YouTubePanel } from '../components/YouTubePanel';
+import { spaceTogglesPlayback } from '../lib/keys';
 import { Logo, logoMarkup } from '../components/Logo';
 import { useLyrics, currentLineIndex } from '../lib/lyrics';
 import * as spotifyPlayer from '../player/spotifyPlayer';
@@ -19,8 +19,29 @@ const NAV = [
   { to: '/import', label: 'Import & Connect', icon: 'import' },
 ];
 
+/** True while the window matches a media query (updates on resize). */
+function useMediaQuery(query: string): boolean {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return match;
+}
+/** Below 1200px the Now Playing panel slides over the page instead of squeezing it. */
+const useOverlayPanel = () => useMediaQuery('(max-width: 1199px)');
+/** The sidebar shows icons only when you collapse it, or automatically on narrow windows (below 960px). */
+function useNavCollapsed(): boolean {
+  const chosen = useDrift((s) => s.navCollapsed);
+  const narrow = useMediaQuery('(max-width: 959px)');
+  return chosen || narrow;
+}
+
 function Sidebar() {
-  const collapsed = useDrift((s) => s.navCollapsed);
+  const collapsed = useNavCollapsed();
   const toggleNav = useDrift((s) => s.toggleNav);
   const linkStyle = ({ isActive }: { isActive: boolean }): React.CSSProperties => collapsed
     ? { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, borderRadius: 12, textDecoration: 'none', color: isActive ? 'var(--accent)' : 'var(--text-muted)', background: isActive ? 'var(--accent-soft)' : 'transparent' }
@@ -77,7 +98,7 @@ function LyricsPreview() {
   );
 }
 
-function NowPlayingPanel() {
+function NowPlayingPanel({ overlay }: { overlay?: boolean }) {
   const t = useCurrentTrack();
   const queue = useDrift((s) => s.queue);
   const tracks = useDrift((s) => s.tracks);
@@ -85,7 +106,8 @@ function NowPlayingPanel() {
   const playFromQueue = useDrift((s) => s.playFromQueue);
   const fromPl = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId));
   return (
-    <aside aria-label="Now playing" style={{ width: 'var(--panel-w)', flex: 'none', borderLeft: '1px solid var(--hairline)', padding: '28px 24px 32px', display: 'flex', flexDirection: 'column', gap: 18, overflowY: 'auto' }}>
+    <aside aria-label="Now playing" style={{ width: 'var(--panel-w)', flex: 'none', borderLeft: '1px solid var(--hairline)', padding: '28px 24px 32px', display: 'flex', flexDirection: 'column', gap: 18, overflowY: 'auto',
+      ...(overlay ? { position: 'fixed', top: 0, right: 0, bottom: 77, zIndex: 45, background: 'var(--bg)', boxShadow: '-12px 0 32px rgba(0,0,0,.35)' } : {}) }}>
       <style>{'.queue-row:hover,.queue-row:focus-visible{background:var(--accent-soft)!important}'}</style>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2 style={{ fontSize: 14 }}>Now playing</h2>
@@ -158,7 +180,7 @@ function PlayerBar() {
   const spotifyErr = useSpotifyError();
   const t = useCurrentTrack();
   const s = useDrift();
-  const collapsed = s.navCollapsed;
+  const collapsed = useNavCollapsed();
   const mode = playbackModeFor(t);
   const dur = t?.durationMs ?? 0;
   return (
@@ -226,6 +248,16 @@ export function useThemeSync() {
 
 export function AppShell() {
   const panelOpen = useDrift((s) => s.panelOpen);
+  const overlayPanel = useOverlayPanel();
+  // On a narrow window the panel would cover the page, so start with it closed there (open it from the player bar).
+  useEffect(() => { if (overlayPanel) useDrift.getState().setPanelOpen(false); }, [overlayPanel]);
+  // Escape closes the sliding panel.
+  useEffect(() => {
+    if (!overlayPanel || !panelOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') useDrift.getState().setPanelOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [overlayPanel, panelOpen]);
   const loc = useLocation();
   const navigate = useNavigate();
   const onboarded = useDrift((s) => s.settings.hasOnboarded);
@@ -235,10 +267,11 @@ export function AppShell() {
   // Keyboard shortcuts: space = play/pause, shift+arrows = prev/next (ignored while typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
       const s = useDrift.getState();
-      if (e.code === 'Space') { e.preventDefault(); s.togglePlay(); }
+      if (spaceTogglesPlayback(e)) { e.preventDefault(); s.togglePlay(); }
       if (e.shiftKey && e.key === 'ArrowRight') skipNext();
       if (e.shiftKey && e.key === 'ArrowLeft') s.prev();
     };
@@ -252,10 +285,15 @@ export function AppShell() {
         <main style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
           <Outlet />
         </main>
-        {panelOpen && <NowPlayingPanel />}
+        {panelOpen && !overlayPanel && <NowPlayingPanel />}
+        {panelOpen && overlayPanel && (
+          <>
+            <div aria-hidden onClick={() => useDrift.getState().setPanelOpen(false)} style={{ position: 'fixed', inset: '0 0 77px 0', zIndex: 44, background: 'rgba(0,0,0,.25)' }} />
+            <NowPlayingPanel overlay />
+          </>
+        )}
       </div>
       <PlayerBar />
-      <YouTubePanel />
     </div>
   );
 }

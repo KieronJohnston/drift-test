@@ -135,7 +135,10 @@ async function tokenRequest(body: Record<string, string>): Promise<StoredAuth> {
   };
   if (!res.ok || !data.access_token) {
     const why = data.error_description || data.error || `HTTP ${res.status}`;
-    throw new Error(`Spotify sign-in failed: ${why}`);
+    const err = new Error(`Spotify sign-in failed: ${why}`) as Error & { revoked?: boolean };
+    // Spotify says the sign-in itself is no longer valid (not just a network or server problem).
+    err.revoked = data.error === 'invalid_grant' || data.error === 'invalid_client' || res.status === 401;
+    throw err;
   }
   return {
     accessToken: data.access_token,
@@ -190,8 +193,10 @@ export async function getAccessToken(force = false): Promise<string> {
     refreshing = tokenRequest({ client_id: CLIENT_ID, grant_type: 'refresh_token', refresh_token: auth.refreshToken })
       .then((next) => { writeAuth(next); return next.accessToken; })
       .catch((e: unknown) => {
-        // Refresh token revoked or expired: sign out so the UI offers Connect again.
-        writeAuth(null);
+        // Only sign out when Spotify rejected the sign-in. Being offline (fetch fails) or a Spotify outage keeps
+        // you connected, and the next attempt refreshes once the network is back.
+        if ((e as { revoked?: boolean })?.revoked) writeAuth(null);
+        else if (e instanceof TypeError) throw new Error("Can't reach Spotify right now. Check your internet connection.");
         throw e instanceof Error ? e : new Error(String(e));
       })
       .finally(() => { refreshing = null; });

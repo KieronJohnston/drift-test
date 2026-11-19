@@ -83,7 +83,7 @@ export function YouTubePanel() {
     <section
       aria-label="YouTube player"
       style={{
-        position: 'fixed', right: 16, bottom: 76 + 16, zIndex: 40,
+        position: 'fixed', right: 16, bottom: 76 + 16, zIndex: 50,
         width: w, background: 'var(--bg-raised)', border: '1px solid var(--border)',
         borderRadius: 16, overflow: 'hidden', boxShadow: '0 16px 40px rgba(0,0,0,0.35)',
         transition: 'width 160ms ease',

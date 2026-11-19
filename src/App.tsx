@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AppShell, useThemeSync } from './layout/AppShell';
 import { DialogHost } from './components/Dialog';
+import { YouTubePanel } from './components/YouTubePanel';
+import { NotFound } from './pages/NotFound';
 const HomePage = lazy(() => import('./pages/Home'));
 const SearchPage = lazy(() => import('./pages/Search'));
 const LibraryPage = lazy(() => import('./pages/Library'));
@@ -37,9 +39,12 @@ export default function App() {
           <Route path="/artist" element={<ArtistPage />} />
           <Route path="/artist/:id" element={<ArtistPage />} />
           <Route path="/album/:id" element={<AlbumPage />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
       </Suspense>
+      {/* Lives outside the page frame so YouTube playback carries on in full screen and on every page. */}
+      <YouTubePanel />
       <DialogHost />
     </BrowserRouter>
   );

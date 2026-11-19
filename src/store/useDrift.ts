@@ -36,11 +36,15 @@ function mergeWithSaved(mine: Play[], myEpoch: number, saved: Saved | undefined)
 }
 
 /** Bring this tab's in-memory plays up to date with a merge result (only once saved data has loaded). */
+// Merge rather than replace: the saved snapshot can be older than memory (e.g. an import added plays while
+// the previous save was being written), and replacing would throw those new plays away.
 function adoptPlays(plays: Play[], epoch: number) {
   const st = useDrift.getState();
   if (!useDrift.persist.hasHydrated()) return;
-  if (st.playsEpoch === epoch && samePlays(st.plays, plays)) return;
-  useDrift.setState({ plays, playsEpoch: epoch });
+  if (epoch < st.playsEpoch) return; // memory was cleared after this snapshot
+  const next = epoch > st.playsEpoch ? plays : collapsePlays(st.plays, plays);
+  if (st.playsEpoch === epoch && samePlays(st.plays, next)) return;
+  useDrift.setState({ plays: next, playsEpoch: epoch });
 }
 
 async function flushWrites() {
@@ -243,6 +247,8 @@ export const useDrift = create<DriftState>()(
 
       loadSample: () => {
         // Sample data is added alongside your own library (never replaces it), so clearing it later is safe.
+        // Loading it again (e.g. from the welcome screen on another day) replaces the old copy instead of doubling it.
+        if (get().usingSample || Object.keys(get().tracks).some((id) => id.startsWith('sample-'))) get().clearSample();
         const { tracks, playlists, plays } = makeSampleLibrary();
         set((s) => {
           const sampleLiked = playlists.find((p) => p.id === 'liked')?.trackIds ?? [];
@@ -348,9 +354,13 @@ export const useDrift = create<DriftState>()(
 
       startMoodFlow: (mood) => {
         const st = get();
-        const exclude = new Set<string>([...(st.currentId ? [st.currentId] : []), ...st.history.slice(-20)]);
-        const seed = pickMoodSeed(mood, Object.values(st.tracks), exclude);
-        if (!seed) return false;
+        // Prefer a song you haven't just heard; in a small library fall back to recent songs, then even the current one.
+        const all = Object.values(st.tracks);
+        const current = st.currentId ? [st.currentId] : [];
+        const seed = pickMoodSeed(mood, all, new Set<string>([...current, ...st.history.slice(-20)]))
+          ?? pickMoodSeed(mood, all, new Set<string>(current))
+          ?? pickMoodSeed(mood, all, new Set<string>());
+        if (!seed) return false; // no song has sound details yet
         // Clear the old Up next (it followed the previous song) so the new flow is built around this mood.
         get().playTrack(seed.id, { queue: [], reason: `Smart Flow: fits your ${mood.toLowerCase()} mood` });
         set({ flowMood: mood, queue: [] });

@@ -132,7 +132,20 @@ function finishTrack(skipped: boolean) {
   fadeInPending = !skipped && useDrift.getState().settings.crossfadeSec > 0;
   const s = useDrift.getState();
   if (!skipped) s.recordCurrent('ended');
-  s.next(); // next() records the outgoing song (once) if it wasn't already
+  advance(); // next() records the outgoing song (once) if it wasn't already
+}
+
+/** Move to the next song. When the queue has run out, playback stops on the same song: reset it to the start
+ *  at full volume, so pressing Play again plays it from 0:00 (instead of resuming a faded-out, finished song). */
+function advance() {
+  const before = useDrift.getState().currentId;
+  useDrift.getState().next();
+  const after = useDrift.getState();
+  if (after.currentId && after.currentId === before && !after.isPlaying) {
+    fadeInPending = false;
+    lastFinishAt = 0;
+    reload();
+  }
 }
 
 async function startYouTube(t: Track, startMs: number, autoplay: boolean) {
@@ -418,7 +431,7 @@ export function skipNext() {
   fadeInPending = false;
   const mode = playbackModeFor(currentTrack());
   const audible = s.isPlaying && (mode === 'local' || mode === 'spotify' || (mode === 'youtube' && ytActive));
-  if (!audible) { s.next(); return; }
+  if (!audible) { advance(); return; }
   // Short fade (~0.4s) so a manual skip doesn't cut off abruptly.
   skipping = true;
   const start = fadeMul;
@@ -428,7 +441,7 @@ export function skipNext() {
     setFade(start * (1 - k));
     if (k < 1) { window.setTimeout(step, 40); return; }
     skipping = false;
-    useDrift.getState().next();
+    advance();
   };
   step();
 }
