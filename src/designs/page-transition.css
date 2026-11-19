@@ -1,0 +1,14 @@
+/* Page-change stage (all designs). Only active rules during a transition. */
+.pt-stage { position: relative; }
+.pt-layer:focus { outline: none; }
+.pt-stage.pt-animating { overflow-x: clip; }
+.pt-stage.pt-animating > .pt-layer { will-change: transform, opacity; backface-visibility: hidden; }
+.pt-layer.pt-old {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}

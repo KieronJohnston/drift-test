@@ -1,0 +1,604 @@
+
+/* =====================================================================
+   GALE — Persona 3 Reload homage, wind edition. Every rule is scoped to
+   html[data-design="gale"]. Doubled attribute = beats accent overrides.
+   ===================================================================== */
+html[data-design="gale"][data-design="gale"] {
+  --gale-sky: #bfe9ff;
+  --gale-teal: #7fd6e0;
+  --gale-white: #ffffff;
+  --gale-ink: #07121c;
+  --gale-slate: #0d2233;
+  --gale-panel: rgba(5, 14, 23, 0.78);
+  --gale-panel-strong: rgba(4, 11, 19, 0.92);
+  --gale-cut: 14px;
+  --gale-display: "Anton", "Bebas Neue", Impact, "Arial Narrow", sans-serif;
+  --gale-cond: "Barlow Condensed", "Arial Narrow", sans-serif;
+
+  --bg: #07121c;
+  --bg-raised: rgba(9, 24, 37, 0.86);
+  --surface: rgba(18, 42, 60, 0.9);
+  --hairline: rgba(191, 233, 255, 0.12);
+  --border: rgba(191, 233, 255, 0.26);
+  --border-strong: rgba(191, 233, 255, 0.45);
+  --track: rgba(191, 233, 255, 0.2);
+  --text: #ffffff;
+  --text-muted: #bcd6e4;
+  --text-faint: #8fb0c2;
+  --accent: #bfe9ff;
+  --accent-text: #07121c;
+  --accent-soft: rgba(127, 214, 224, 0.18);
+  --badge-spotify: #bfe9ff;
+  --badge-local: #e6f2f8;
+  --badge-youtube: #ffd9a8;
+  --danger: #ff9c88;
+  --radius-art: 0px;
+  --radius-card: 0px;
+  --radius-thumb: 0px;
+  --font-body: "Barlow", system-ui, "Segoe UI", sans-serif;
+  --font-head: var(--gale-display);
+  --sidebar-w: 268px;
+  color-scheme: dark;
+}
+
+html[data-design="gale"] body { background: #07121c; color: var(--text); }
+html[data-design="gale"] ::selection { background: var(--gale-teal); color: var(--gale-ink); }
+html[data-design="gale"] :focus-visible { outline: 2px solid var(--gale-white); outline-offset: 3px; }
+html[data-design="gale"] h1,
+html[data-design="gale"] h2,
+html[data-design="gale"] h3 { font-family: var(--gale-display); font-weight: 400; letter-spacing: 0.01em; }
+html[data-design="gale"] .head { font-family: var(--gale-display); font-weight: 400 !important; letter-spacing: 0.01em; }
+html[data-design="gale"] .eyebrow { font-family: var(--gale-cond); font-style: italic; font-weight: 700; font-size: 12px; letter-spacing: 0.18em; color: var(--gale-teal); }
+html[data-design="gale"] .link { color: var(--gale-sky); font-family: var(--gale-cond); font-weight: 700; font-style: italic; text-transform: uppercase; letter-spacing: 0.08em; }
+html[data-design="gale"] .muted { color: var(--text-muted); }
+html[data-design="gale"] .section { border-bottom-color: var(--hairline); }
+
+/* ---------- shell: translucent so the wind shows through ---------- */
+html[data-design="gale"] .drift-shell { background: transparent; }
+html[data-design="gale"] .drift-main {
+  background: linear-gradient(100deg, rgba(5, 14, 23, 0.72) 0%, rgba(5, 14, 23, 0.58) 55%, rgba(5, 14, 23, 0.66) 100%);
+}
+
+/* ---------- section headers: slanted slabs ---------- */
+html[data-design="gale"] .section-head h2,
+html[data-design="gale"] .drift-panel h2 {
+  display: inline-block;
+  font-family: var(--gale-display);
+  text-transform: uppercase;
+  font-size: 26px;
+  line-height: 1.1;
+  padding: 2px 18px 2px 12px;
+  transform: skewX(-10deg);
+  border-left: 6px solid var(--gale-white);
+  background: linear-gradient(100deg, rgba(127, 214, 224, 0.28), rgba(127, 214, 224, 0) 90%);
+}
+
+/* ---------- pills: skewed P3R command buttons ---------- */
+html[data-design="gale"] .pill {
+  border-radius: 0 !important;
+  transform: skewX(-12deg);
+  font-family: var(--gale-cond);
+  font-weight: 700;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 14px;
+  background: rgba(5, 14, 23, 0.6);
+  border-color: var(--border);
+  transition: transform 140ms ease, background 140ms ease, box-shadow 140ms ease, color 140ms ease;
+}
+html[data-design="gale"] .pill.sm { font-size: 13px; }
+html[data-design="gale"] .pill:hover { transform: skewX(-12deg) translateX(4px); border-color: var(--gale-sky); background: rgba(127, 214, 224, 0.14); }
+html[data-design="gale"] .pill.primary,
+html[data-design="gale"] .pill.active {
+  background: var(--gale-white) !important;
+  border-color: var(--gale-white) !important;
+  color: var(--gale-ink) !important;
+  box-shadow: 5px 4px 0 var(--gale-teal);
+}
+html[data-design="gale"] .pill.danger { color: var(--danger); }
+
+/* ---------- icon buttons: parallelograms ---------- */
+html[data-design="gale"] .icon-btn {
+  border-radius: 0 !important;
+  transform: skewX(-12deg);
+  transition: transform 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+html[data-design="gale"] .icon-btn > * { transform: skewX(12deg); }
+html[data-design="gale"] .icon-btn:hover { background: rgba(127, 214, 224, 0.2); transform: skewX(-12deg) translateX(2px); }
+html[data-design="gale"] .icon-btn.on { color: var(--gale-ink); background: var(--gale-teal); }
+html[data-design="gale"] .icon-btn.outline { border-color: var(--border-strong); }
+html[data-design="gale"] .icon-btn[aria-label="Play"],
+html[data-design="gale"] .icon-btn[aria-label="Pause"] {
+  background: var(--gale-white) !important;
+  color: var(--gale-ink) !important;
+  box-shadow: 5px 4px 0 var(--gale-teal);
+  width: 58px !important;
+}
+html[data-design="gale"] .icon-btn[aria-label="Play"]:hover,
+html[data-design="gale"] .icon-btn[aria-label="Pause"]:hover { box-shadow: 8px 5px 0 var(--gale-teal); transform: skewX(-12deg) translateX(-2px); }
+html[data-design="gale"] .icon-btn:disabled { opacity: 0.5; }
+
+/* ---------- inputs: cut corners ---------- */
+html[data-design="gale"] .input {
+  border-radius: 0 !important;
+  background: rgba(4, 11, 19, 0.75);
+  border: 1px solid var(--border);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  font-family: var(--gale-cond);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+html[data-design="gale"] .input:focus { outline: none; border-color: var(--gale-white); box-shadow: inset 0 -3px 0 var(--gale-teal); }
+html[data-design="gale"] select { border-radius: 0 !important; background: var(--gale-panel-strong) !important; }
+
+/* ---------- sliders: hard-edged track, slanted blade thumb ---------- */
+html[data-design="gale"] input[type="range"]::-webkit-slider-runnable-track { border-radius: 0; }
+html[data-design="gale"] input[type="range"]::-webkit-slider-thumb {
+  width: 7px; height: 16px; border-radius: 0; margin-top: calc((var(--track-h) - 16px) / 2);
+  background: var(--gale-white); border: none; box-shadow: 3px 0 0 var(--gale-teal);
+}
+html[data-design="gale"] input[type="range"]:hover::-webkit-slider-thumb,
+html[data-design="gale"] input[type="range"]:active::-webkit-slider-thumb { transform: skewX(-14deg) scale(1.2); box-shadow: 4px 0 0 var(--gale-teal); }
+html[data-design="gale"] input[type="range"]:focus-visible::-webkit-slider-thumb { transform: skewX(-14deg) scale(1.3); box-shadow: 0 0 0 3px var(--gale-teal); }
+html[data-design="gale"] input[type="range"]::-moz-range-track,
+html[data-design="gale"] input[type="range"]::-moz-range-progress { border-radius: 0; }
+html[data-design="gale"] input[type="range"]::-moz-range-thumb { width: 7px; height: 16px; border-radius: 0; background: var(--gale-white); border: none; box-shadow: 3px 0 0 var(--gale-teal); }
+
+/* =====================================================================
+   SIDEBAR / MAIN MENU
+   ===================================================================== */
+html[data-design="gale"] .drift-sidebar {
+  position: relative;
+  isolation: isolate;
+  border-right: none !important;
+  background: linear-gradient(100deg, rgba(3, 10, 17, 0.9) 0%, rgba(3, 10, 17, 0.8) 72%, rgba(3, 10, 17, 0.35) 100%);
+  gap: 2px !important;
+}
+/* a thin slanted teal blade down the right edge */
+html[data-design="gale"] .drift-sidebar::after {
+  content: ""; position: absolute; top: -10%; bottom: -10%; right: 6px; width: 2px; z-index: -1;
+  background: linear-gradient(to bottom, transparent, var(--gale-teal) 30%, var(--gale-sky) 60%, transparent);
+  transform: rotate(4deg); opacity: 0.55;
+}
+html[data-design="gale"] .drift-brand .head {
+  font-family: var(--gale-display) !important;
+  font-size: 30px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transform: skewX(-12deg);
+  color: var(--gale-white);
+  text-shadow: 3px 3px 0 rgba(127, 214, 224, 0.55);
+}
+html[data-design="gale"] .drift-brand svg circle,
+html[data-design="gale"] .drift-brand svg path { stroke: var(--gale-sky); }
+
+/* --- expanded menu: huge slanted staggered words --- */
+html[data-design="gale"] .drift-nav-link:has(> span) {
+  --gx: 0px;
+  position: relative;
+  align-self: flex-start;
+  padding: 0 14px 0 8px !important;
+  margin: 1px 0;
+  font-family: var(--gale-display) !important;
+  font-size: 30px !important;
+  line-height: 1.12;
+  font-weight: 400 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: rgba(225, 240, 248, 0.72) !important;
+  transform: skewX(-10deg) translateX(var(--gx));
+  transform-origin: left center;
+  transition: transform 160ms cubic-bezier(.2, .9, .3, 1.4), color 120ms ease, background 120ms ease;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+html[data-design="gale"] .drift-nav-link:has(> span) svg { display: none; }
+/* P3R-style stagger: each command sits at its own offset and size */
+html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(2) { margin-left: 4px; }
+html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(3) { margin-left: 30px; font-size: 27px !important; }
+html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(4) { margin-left: 12px; font-size: 29px !important; }
+html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(5) { margin-left: 36px; font-size: 31px !important; }
+html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(6) { margin-left: 8px; font-size: 26px !important; }
+html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(7) { margin-left: 22px; font-size: 23px !important; }
+html[data-design="gale"] .drift-nav-link:has(> span):hover,
+html[data-design="gale"] .drift-nav-link:has(> span):focus-visible {
+  --gx: 14px;
+  color: var(--gale-white) !important;
+  animation: gale-jitter 320ms steps(1, end);
+}
+html[data-design="gale"] .drift-nav-link:has(> span):hover::before {
+  content: ""; position: absolute; left: -18px; top: 50%; width: 12px; height: 4px; background: var(--gale-teal); transform: translateY(-50%);
+}
+html[data-design="gale"] .drift-nav-link.active:has(> span) {
+  --gx: 10px;
+  color: var(--gale-ink) !important;
+  background: var(--gale-white);
+  box-shadow: 9px 7px 0 var(--gale-teal), 9px 7px 22px rgba(127, 214, 224, 0.35);
+  text-shadow: none;
+  z-index: 1;
+  will-change: transform; /* perf: the hover nudge moves a cached layer instead of repainting the blurred glow */
+}
+html[data-design="gale"] .drift-nav-link.active:has(> span):hover { --gx: 16px; color: var(--gale-ink) !important; }
+html[data-design="gale"] .drift-nav-link.active:has(> span)::after {
+  content: ""; position: absolute; right: -26px; top: 50%; width: 0; height: 0;
+  border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 14px solid var(--gale-white);
+  transform: translateY(-50%);
+}
+@keyframes gale-jitter {
+  0% { transform: skewX(-10deg) translateX(0); }
+  25% { transform: skewX(-12deg) translateX(18px); }
+  50% { transform: skewX(-9deg) translateX(10px); }
+  75% { transform: skewX(-11deg) translateX(16px); }
+  100% { transform: skewX(-10deg) translateX(var(--gx)); }
+}
+
+/* Account / Settings: smaller condensed commands at the bottom */
+html[data-design="gale"] .drift-sidebar > a:not(.drift-nav-link):has(> span) {
+  font-family: var(--gale-cond) !important;
+  font-style: italic;
+  font-weight: 700 !important;
+  font-size: 15px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  padding: 6px 0 !important;
+  color: var(--text-muted) !important;
+  transform: skewX(-6deg);
+  transition: transform 140ms ease, color 120ms ease;
+}
+html[data-design="gale"] .drift-sidebar > a:not(.drift-nav-link):has(> span):hover { transform: skewX(-6deg) translateX(8px); color: var(--gale-white) !important; }
+html[data-design="gale"] .drift-sidebar > a.active:not(.drift-nav-link):has(> span) { color: var(--gale-sky) !important; }
+
+/* --- collapsed menu: icon parallelograms --- */
+html[data-design="gale"] .drift-sidebar > a:not(:has(> span)) {
+  border-radius: 0 !important;
+  transform: skewX(-12deg);
+  color: var(--text-muted) !important;
+  transition: transform 140ms ease, background 120ms ease, color 120ms ease;
+}
+html[data-design="gale"] .drift-sidebar > a:not(:has(> span)) svg { transform: skewX(12deg); }
+html[data-design="gale"] .drift-sidebar > a:not(:has(> span)):hover { transform: skewX(-12deg) translateX(4px); color: var(--gale-white) !important; background: rgba(127, 214, 224, 0.18) !important; }
+html[data-design="gale"] .drift-sidebar > a.active:not(:has(> span)) {
+  background: var(--gale-white) !important;
+  color: var(--gale-ink) !important;
+  box-shadow: 5px 4px 0 var(--gale-teal);
+}
+
+/* =====================================================================
+   PLAYER BAR
+   ===================================================================== */
+html[data-design="gale"] .drift-player {
+  position: relative;
+  border-top: none !important;
+  background: linear-gradient(100deg, rgba(3, 9, 15, 0.94) 0%, rgba(4, 12, 20, 0.9) 60%, rgba(6, 18, 29, 0.9) 100%);
+  clip-path: polygon(0 10px, 34% 10px, calc(34% + 10px) 0, 100% 0, 100% 100%, 0 100%);
+}
+html[data-design="gale"] .drift-player::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; pointer-events: none;
+  background: linear-gradient(90deg, var(--gale-white) 0 18%, var(--gale-teal) 18% 34%, transparent 34% 36%, rgba(191, 233, 255, 0.35) 36%);
+  transform: translateY(10px);
+  clip-path: polygon(0 0, 34% 0, 34% 100%, 0 100%);
+}
+html[data-design="gale"] .drift-player > div:first-child { border-right: none !important; }
+html[data-design="gale"] .drift-player > div:first-child button div:first-child {
+  font-family: var(--gale-cond); font-style: italic; font-weight: 700 !important; font-size: 16px !important; text-transform: uppercase; letter-spacing: 0.03em;
+}
+html[data-design="gale"] .drift-player > div:first-child > [aria-hidden] {
+  transform: skewX(-8deg); box-shadow: 3px 3px 0 var(--gale-teal); border-radius: 0 !important;
+}
+html[data-design="gale"] .drift-player span[style*="tabular"],
+html[data-design="gale"] .drift-player div[style*="tabular-nums"] { font-family: var(--gale-cond); font-weight: 600; font-size: 13px !important; }
+
+/* =====================================================================
+   NOW PLAYING — right panel
+   ===================================================================== */
+html[data-design="gale"] .drift-panel {
+  border-left: none !important;
+  background: linear-gradient(260deg, rgba(3, 10, 17, 0.9), rgba(4, 12, 20, 0.8)) !important;
+  overflow-x: hidden !important;
+  position: relative;
+}
+html[data-design="gale"] .drift-panel[style*="fixed"] { background: rgba(3, 10, 17, 0.97) !important; }
+html[data-design="gale"] .drift-panel h2 { font-size: 20px !important; }
+html[data-design="gale"] .drift-panel > div[aria-hidden] {
+  border-radius: 0 !important;
+  border: 6px solid var(--gale-white);
+  transform: rotate(-3.5deg) translateX(-2px);
+  box-shadow: 10px 9px 0 var(--gale-teal), 0 18px 40px rgba(0, 0, 0, 0.5);
+  margin: 6px 10px 10px 4px;
+  width: auto !important;
+  flex: none;
+}
+html[data-design="gale"] .drift-panel > div[aria-hidden] img { border-radius: 0 !important; }
+html[data-design="gale"] .drift-panel .head {
+  font-family: var(--gale-display) !important;
+  font-size: 30px !important;
+  line-height: 1.02;
+  text-transform: uppercase;
+  transform: skewX(-10deg);
+  transform-origin: left bottom;
+  margin-left: 4px;
+  text-shadow: 3px 3px 0 rgba(127, 214, 224, 0.45);
+  overflow-wrap: anywhere;
+}
+html[data-design="gale"] .queue-row {
+  border-radius: 0 !important;
+  transition: box-shadow 120ms ease, transform 120ms ease;
+}
+html[data-design="gale"] .queue-row:hover,
+html[data-design="gale"] .queue-row:focus-visible { box-shadow: inset 4px 0 0 var(--gale-teal); transform: translateX(3px); }
+html[data-design="gale"] .queue-row [aria-hidden] { border-radius: 0 !important; transform: skewX(-8deg); }
+
+/* =====================================================================
+   NOW PLAYING — full screen route
+   ===================================================================== */
+html[data-design="gale"] .drift-nowplaying {
+  background: linear-gradient(100deg, rgba(4, 11, 19, 0.82) 0%, rgba(4, 11, 19, 0.45) 45%, rgba(4, 11, 19, 0.7) 100%) !important;
+  position: relative;
+}
+html[data-design="gale"] .drift-nowplaying > .row:first-child .head {
+  font-size: 26px !important; text-transform: uppercase; transform: skewX(-12deg); text-shadow: 3px 3px 0 rgba(127, 214, 224, 0.5);
+}
+html[data-design="gale"] .drift-nowplaying > .row:first-child svg circle,
+html[data-design="gale"] .drift-nowplaying > .row:first-child svg path { stroke: var(--gale-sky); }
+/* the tilted cover card in a white slab frame */
+html[data-design="gale"] .drift-nowplaying > div:nth-child(2) > div:first-child > div:first-child {
+  background: var(--gale-white);
+  padding: 12px;
+  transform: rotate(-4deg) skewX(-3deg);
+  box-shadow: 20px 18px 0 var(--gale-teal), 0 40px 80px rgba(0, 0, 0, 0.55);
+  max-width: 420px !important;
+  transition: transform 300ms cubic-bezier(.2, .9, .3, 1.3);
+  /* own layer: the hover tilt then moves a cached bitmap instead of repainting the 80px-blur shadow every frame (perf) */
+  will-change: transform;
+}
+html[data-design="gale"] .drift-nowplaying > div:nth-child(2) > div:first-child > div:first-child:hover { transform: rotate(-2deg) skewX(-3deg) translateY(-4px); }
+html[data-design="gale"] .drift-nowplaying > div:nth-child(2) > div:first-child > div:first-child [aria-hidden] { border-radius: 0 !important; }
+html[data-design="gale"] .drift-nowplaying > div:nth-child(2) > div:first-child > div:nth-child(2) { text-align: left !important; align-self: stretch; margin-top: 18px; }
+html[data-design="gale"] .drift-nowplaying > div:nth-child(2) > div:first-child > div:nth-child(2) .row { justify-content: flex-start !important; }
+html[data-design="gale"] .drift-nowplaying h1 {
+  font-size: clamp(40px, 5.4vw, 80px) !important;
+  line-height: 0.95;
+  text-transform: uppercase;
+  transform: skewX(-10deg) rotate(-2deg);
+  transform-origin: left bottom;
+  text-shadow: 5px 5px 0 rgba(127, 214, 224, 0.5), 0 8px 30px rgba(0, 0, 0, 0.6);
+  overflow-wrap: anywhere;
+}
+html[data-design="gale"] .drift-nowplaying h1 + .muted {
+  font-family: var(--gale-cond); font-style: italic; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 18px !important; color: var(--gale-sky) !important;
+}
+html[data-design="gale"] .drift-nowplaying [role="tabpanel"] {
+  background: rgba(4, 11, 19, 0.7);
+  padding: 18px 20px;
+  border-left: 4px solid var(--gale-white);
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+}
+html[data-design="gale"] .drift-nowplaying [role="list"] button {
+  font-family: var(--gale-cond) !important;
+  font-style: italic;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em;
+}
+html[data-design="gale"] .drift-nowplaying [role="list"] button[aria-current="true"] {
+  font-size: 30px !important;
+  text-transform: uppercase;
+  color: var(--gale-white) !important;
+  text-shadow: 3px 3px 0 rgba(127, 214, 224, 0.55);
+  padding-left: 12px !important;
+  border-left: 5px solid var(--gale-teal) !important;
+}
+html[data-design="gale"] .drift-nowplaying > div:last-child span[style*="color"] { font-family: var(--gale-cond); font-weight: 700; }
+html[data-design="gale"] .drift-nowplaying > div:last-child .icon-btn { background: rgba(4, 11, 19, 0.6); }
+
+/* =====================================================================
+   HOME
+   ===================================================================== */
+html[data-design="gale"] .drift-home > .row:first-child {
+  position: relative;
+  border-bottom: none !important;
+}
+html[data-design="gale"] .drift-home > .row:first-child::after {
+  content: ""; position: absolute; left: 0; bottom: 6px; width: min(70%, 640px); height: 5px;
+  background: linear-gradient(90deg, var(--gale-white) 0 30%, var(--gale-teal) 30% 62%, transparent);
+  transform: skewX(-30deg);
+}
+html[data-design="gale"] .drift-home > .row:first-child .eyebrow {
+  display: inline-block;
+  background: var(--gale-white);
+  color: var(--gale-ink);
+  padding: 3px 12px;
+  transform: skewX(-12deg);
+  box-shadow: 4px 3px 0 var(--gale-teal);
+}
+html[data-design="gale"] .drift-home h1 {
+  font-size: clamp(42px, 5.6vw, 76px) !important;
+  line-height: 0.98;
+  text-transform: uppercase;
+  transform: skewX(-10deg);
+  transform-origin: left bottom;
+  margin-top: 12px !important;
+  text-shadow: 5px 5px 0 rgba(127, 214, 224, 0.42), 0 6px 26px rgba(0, 0, 0, 0.55);
+}
+
+/* angular cards */
+html[data-design="gale"] .drift-home section[aria-label="Your go-tos"] .row,
+html[data-design="gale"] .drift-home section[aria-label="Recently played"] button {
+  background: rgba(4, 11, 19, 0.62) !important;
+  padding: 8px 12px !important;
+  clip-path: polygon(0 0, calc(100% - var(--gale-cut)) 0, 100% var(--gale-cut), 100% 100%, var(--gale-cut) 100%, 0 calc(100% - var(--gale-cut)));
+  border-left: 3px solid transparent !important;
+  transition: transform 160ms cubic-bezier(.2, .9, .3, 1.3), background 140ms ease, border-color 140ms ease;
+}
+html[data-design="gale"] .drift-home section[aria-label="Your go-tos"] .row button { background: transparent !important; clip-path: none; }
+html[data-design="gale"] .drift-home section[aria-label="Your go-tos"] .row:hover,
+html[data-design="gale"] .drift-home section[aria-label="Recently played"] button:hover,
+html[data-design="gale"] .drift-home section[aria-label="Recently played"] button:focus-visible {
+  transform: skewX(-6deg) translateX(6px);
+  background: rgba(16, 44, 62, 0.85) !important;
+  border-left-color: var(--gale-teal) !important;
+}
+html[data-design="gale"] .drift-home section [aria-hidden]:not(svg) {
+  border-radius: 0 !important;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+}
+html[data-design="gale"] .drift-home section .truncate[style*="font-weight: 600"],
+html[data-design="gale"] .drift-home section div[style*="font-weight: 600"] {
+  font-family: var(--gale-cond); font-style: italic; font-weight: 700 !important; font-size: 17px !important; text-transform: uppercase; letter-spacing: 0.02em;
+}
+html[data-design="gale"] .drift-home section[aria-label="Jump into a playlist"] button,
+html[data-design="gale"] .drift-home .grid-tiles > div {
+  transition: transform 180ms cubic-bezier(.2, .9, .3, 1.3);
+}
+html[data-design="gale"] .drift-home section[aria-label="Jump into a playlist"] button:hover,
+html[data-design="gale"] .drift-home section[aria-label="Jump into a playlist"] button:focus-visible,
+html[data-design="gale"] .drift-home .grid-tiles > div:hover {
+  transform: skewX(-6deg) translate(4px, -4px);
+}
+html[data-design="gale"] .drift-home section[aria-label="Jump into a playlist"] button:hover [aria-hidden]:not(svg),
+html[data-design="gale"] .drift-home .grid-tiles > div:hover > div:first-child > [aria-hidden] {
+  outline: 3px solid var(--gale-white); outline-offset: -3px;
+}
+html[data-design="gale"] .drift-home section a[style*="dashed"],
+html[data-design="gale"] .drift-home section label[style*="dashed"] {
+  border-radius: 0 !important; border-color: var(--border-strong) !important;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  font-family: var(--gale-cond); font-style: italic; text-transform: uppercase; letter-spacing: 0.06em;
+}
+html[data-design="gale"] .drift-home section[aria-label="Your week"] div[style*="border-left"] {
+  border-left: 5px solid var(--gale-teal) !important;
+  background: linear-gradient(100deg, rgba(127, 214, 224, 0.14), transparent 80%);
+  padding: 8px 12px 8px 14px;
+  transform: skewX(-8deg);
+}
+html[data-design="gale"] .drift-home section[aria-label="Your week"] .head { font-size: 32px !important; line-height: 1.05; text-transform: uppercase; }
+html[data-design="gale"] .drift-home section[aria-label="What is Smart Flow"] .head { font-size: 54px !important; transform: skewX(-10deg); color: var(--gale-white) !important; text-shadow: 4px 4px 0 var(--gale-teal); }
+
+/* =====================================================================
+   STATS
+   ===================================================================== */
+html[data-design="gale"] .drift-stats h1,
+html[data-design="gale"][data-route="/stats"] .page > h1 {
+  font-size: clamp(42px, 5.4vw, 74px) !important;
+  text-transform: uppercase;
+  line-height: 0.98;
+  transform: skewX(-10deg);
+  transform-origin: left bottom;
+  text-shadow: 5px 5px 0 rgba(127, 214, 224, 0.42);
+}
+html[data-design="gale"] .drift-stats .tabs { border-radius: 0 !important; background: rgba(4, 11, 19, 0.6); padding: 6px 10px !important; gap: 8px; }
+html[data-design="gale"] .drift-stats section[aria-label="Summary"] > div:first-child .head {
+  font-size: clamp(80px, 9vw, 132px) !important;
+  font-style: italic;
+  color: var(--gale-white) !important;
+  transform: skewX(-12deg);
+  transform-origin: left bottom;
+  text-shadow: 7px 7px 0 var(--gale-teal), 0 10px 40px rgba(0, 0, 0, 0.5);
+  line-height: 0.9 !important;
+}
+html[data-design="gale"] .drift-stats section[aria-label="Summary"] > div:first-child .muted {
+  font-family: var(--gale-cond); font-style: italic; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; font-size: 15px !important; margin-top: 18px !important;
+}
+html[data-design="gale"] .drift-stats section[aria-label="Summary"] > div:nth-child(2) > div {
+  border-left: 5px solid var(--gale-white) !important;
+  background: linear-gradient(100deg, rgba(127, 214, 224, 0.16), transparent 85%);
+  padding: 8px 10px 8px 14px !important;
+  transform: skewX(-10deg);
+}
+html[data-design="gale"] .drift-stats section[aria-label="Summary"] > div:nth-child(2) .head { font-size: 40px !important; line-height: 1; }
+html[data-design="gale"] .drift-stats section[aria-label="Summary"] > div:nth-child(2) .muted { font-family: var(--gale-cond); font-style: italic; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; }
+
+/* genre bar: slanted segments */
+html[data-design="gale"] .drift-stats section[aria-label="Genre mix"] [role="img"] {
+  border-radius: 0 !important; height: 22px !important; gap: 5px !important; overflow: visible !important; transform: skewX(-24deg); margin-left: 8px;
+}
+html[data-design="gale"] .drift-stats section[aria-label="Genre mix"] [role="img"] > div:first-child { background: var(--gale-white) !important; }
+html[data-design="gale"] .drift-stats section[aria-label="Genre mix"] span[aria-hidden] { border-radius: 0 !important; transform: skewX(-20deg); width: 14px !important; }
+html[data-design="gale"] .drift-stats section[aria-label="Genre mix"] .row { font-family: var(--gale-cond); font-weight: 600; font-size: 15px !important; }
+
+/* top rows */
+html[data-design="gale"] .drift-stats section [aria-hidden]:not(svg):not(span) {
+  border-radius: 0 !important;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+}
+html[data-design="gale"] .drift-stats section .grid-tiles > *,
+html[data-design="gale"] .drift-stats section > div[style*="grid"] > button,
+html[data-design="gale"] .drift-stats section > div[style*="grid"] > div { transition: transform 180ms cubic-bezier(.2, .9, .3, 1.3); }
+html[data-design="gale"] .drift-stats section > div[style*="grid"] > button:hover,
+html[data-design="gale"] .drift-stats section > div[style*="grid"] > button:focus-visible { transform: skewX(-6deg) translate(4px, -4px); }
+html[data-design="gale"] .drift-stats section > div[style*="grid"] .truncate[style*="font-weight: 600"] {
+  font-family: var(--gale-cond); font-style: italic; font-weight: 700 !important; font-size: 16px !important; text-transform: uppercase;
+}
+html[data-design="gale"] .drift-stats .recent-card {
+  border-radius: 0 !important;
+  background: rgba(4, 11, 19, 0.66);
+  border-color: var(--hairline);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+  border-left: 4px solid var(--gale-teal);
+}
+html[data-design="gale"] .drift-stats button.recent-card:hover { transform: skewX(-6deg) translateX(5px); background: rgba(16, 44, 62, 0.9); }
+html[data-design="gale"] .drift-stats .recent-chip { border-radius: 0; transform: skewX(-12deg); font-family: var(--gale-cond); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+html[data-design="gale"] .drift-stats .recent-chip.accent { background: var(--gale-white); color: var(--gale-ink); }
+html[data-design="gale"] .drift-stats .recent-play { border-radius: 0; transform: skewX(-12deg) scale(.8); background: var(--gale-white); color: var(--gale-ink); }
+html[data-design="gale"] .drift-stats button.recent-card:hover .recent-play { transform: skewX(-12deg) scale(1); }
+
+/* heatmap: angular cells */
+html[data-design="gale"] .drift-stats section[aria-label="When you listen"] div[title] { border-radius: 0 !important; transform: skewX(-14deg); }
+html[data-design="gale"] .drift-stats section[aria-label="When you listen"] .muted { font-family: var(--gale-cond); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* habits: big italic numbers */
+html[data-design="gale"] .drift-stats section[aria-label="Habits"] > div:not(.section-head) {
+  border-bottom: 1px solid var(--hairline) !important;
+  transition: transform 140ms ease, background 140ms ease;
+  padding-left: 8px !important; padding-right: 8px !important;
+}
+html[data-design="gale"] .drift-stats section[aria-label="Habits"] > div:not(.section-head):hover { transform: translateX(6px); background: linear-gradient(100deg, rgba(127, 214, 224, 0.16), transparent); }
+html[data-design="gale"] .drift-stats section[aria-label="Habits"] .head { font-size: 26px !important; font-style: italic; transform: skewX(-10deg); color: var(--gale-white); }
+html[data-design="gale"] .drift-stats section[aria-label="Habits"] .muted { font-family: var(--gale-cond); font-weight: 700; font-style: italic; text-transform: uppercase; letter-spacing: 0.08em; font-size: 14px !important; }
+html[data-design="gale"] .drift-stats div[role="status"] { border-radius: 0 !important; background: rgba(4, 11, 19, 0.7); border-left: 4px solid var(--gale-white) !important; }
+/* empty stats bars */
+html[data-design="gale"][data-route="/stats"] .page div[aria-hidden] > div { border-radius: 0 !important; transform: skewX(-12deg); }
+
+/* =====================================================================
+   OVERLAY (decorative; the layer itself is pointer-events: none)
+   ===================================================================== */
+/* contain: strict keeps the giant word's layout/paint from ever invalidating the app underneath (perf). */
+html[data-design="gale"] .gale-overlay { position: absolute; inset: 0; overflow: hidden; contain: strict; }
+html[data-design="gale"] .gale-word {
+  position: absolute;
+  right: -1.5vw;
+  bottom: 70px;
+  font-family: var(--gale-display);
+  font-size: clamp(110px, 17vw, 300px);
+  line-height: 0.85;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(191, 233, 255, 0.1);
+  transform: skewX(-12deg) rotate(-6deg);
+  transform-origin: right bottom;
+  animation: gale-word-in 520ms cubic-bezier(.2, .9, .3, 1.2) both;
+}
+html[data-design="gale"] .gale-drift {
+  position: absolute; left: 28px; bottom: 96px;
+  font-family: var(--gale-display); font-size: 13px; letter-spacing: 0.9em; color: rgba(191, 233, 255, 0.22);
+  writing-mode: vertical-rl; transform: rotate(180deg) skewY(-8deg);
+}
+html[data-design="gale"][data-route="/now-playing"] .gale-drift { display: none; }
+html[data-design="gale"] .gale-slash { position: absolute; height: 3px; transform: rotate(-24deg); transform-origin: right center; }
+html[data-design="gale"] .gale-slash.s1 { right: -40px; top: 64px; width: 280px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5)); }
+html[data-design="gale"] .gale-slash.s2 { right: -40px; top: 82px; width: 180px; background: linear-gradient(90deg, transparent, rgba(127, 214, 224, 0.6)); height: 8px; }
+html[data-design="gale"] .gale-slash.s3 { right: -40px; top: 108px; width: 120px; background: linear-gradient(90deg, transparent, rgba(191, 233, 255, 0.35)); }
+@keyframes gale-word-in {
+  from { opacity: 0; transform: skewX(-12deg) rotate(-6deg) translateX(18vw); }
+  to { opacity: 1; transform: skewX(-12deg) rotate(-6deg) translateX(0); }
+}
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-design="gale"] .drift-nav-link:has(> span):hover,
+  html[data-design="gale"] .drift-nav-link:has(> span):focus-visible { animation: none; }
+  html[data-design="gale"] .gale-word { animation: none; }
+  html[data-design="gale"] * { transition-duration: 0ms !important; }
+}

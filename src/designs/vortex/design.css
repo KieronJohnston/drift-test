@@ -1,0 +1,411 @@
+
+/* =====================================================================
+   VORTEX — music-reactive whirlwind, angular HUD styling.
+   Every rule is scoped under html[data-design="vortex"].
+   ===================================================================== */
+
+html[data-design="vortex"] {
+  --bg: #060f18;
+  --bg-raised: rgba(11, 30, 44, 0.62);
+  --surface: rgba(18, 44, 60, 0.7);
+  --hairline: rgba(111, 211, 220, 0.14);
+  --border: rgba(111, 211, 220, 0.3);
+  --border-strong: rgba(196, 236, 255, 0.5);
+  --track: rgba(196, 236, 255, 0.16);
+  --text: #f4fbff;
+  --text-muted: #a9cfdd;
+  --text-faint: #86aebd;
+  --accent: #6fd3dc;
+  --accent-text: #04121a;
+  --accent-soft: rgba(111, 211, 220, 0.14);
+  --danger: #ffb48a;
+  --vx-sky: #c4ecff;
+  --vx-warm: #ffc58c;
+  --radius-art: 4px;
+  --radius-card: 3px;
+  --radius-thumb: 2px;
+  --font-head: 'Rajdhani', 'Arial Narrow', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --vx-glass: rgba(6, 18, 28, 0.58);
+  --vx-glass-hi: rgba(12, 34, 48, 0.72);
+  --vx-cut: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  --vx-cut-sm: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+  /* Corner brackets as background layers (append a colour layer after it). */
+  --vx-brackets:
+    linear-gradient(rgba(196,236,255,.7), rgba(196,236,255,.7)) left top / 12px 1px no-repeat,
+    linear-gradient(rgba(196,236,255,.7), rgba(196,236,255,.7)) left top / 1px 12px no-repeat,
+    linear-gradient(rgba(196,236,255,.7), rgba(196,236,255,.7)) right top / 12px 1px no-repeat,
+    linear-gradient(rgba(196,236,255,.7), rgba(196,236,255,.7)) right top / 1px 12px no-repeat,
+    linear-gradient(rgba(196,236,255,.7), rgba(196,236,255,.7)) left bottom / 12px 1px no-repeat,
+    linear-gradient(rgba(196,236,255,.7), rgba(196,236,255,.7)) left bottom / 1px 12px no-repeat,
+    linear-gradient(rgba(196,236,255,.7), rgba(196,236,255,.7)) right bottom / 12px 1px no-repeat,
+    linear-gradient(rgba(196,236,255,.7), rgba(196,236,255,.7)) right bottom / 1px 12px no-repeat;
+  --vx-brackets-hot:
+    linear-gradient(#6fd3dc, #6fd3dc) left top / 18px 2px no-repeat,
+    linear-gradient(#6fd3dc, #6fd3dc) left top / 2px 18px no-repeat,
+    linear-gradient(#6fd3dc, #6fd3dc) right top / 18px 2px no-repeat,
+    linear-gradient(#6fd3dc, #6fd3dc) right top / 2px 18px no-repeat,
+    linear-gradient(#6fd3dc, #6fd3dc) left bottom / 18px 2px no-repeat,
+    linear-gradient(#6fd3dc, #6fd3dc) left bottom / 2px 18px no-repeat,
+    linear-gradient(#6fd3dc, #6fd3dc) right bottom / 18px 2px no-repeat,
+    linear-gradient(#6fd3dc, #6fd3dc) right bottom / 2px 18px no-repeat;
+  background: #060f18;
+  color-scheme: dark;
+}
+html[data-design="vortex"] body { background: transparent !important; color: var(--text); }
+html[data-design="vortex"] ::selection { background: rgba(111, 211, 220, 0.35); color: #fff; }
+
+/* ---------- type ---------- */
+html[data-design="vortex"] h1,
+html[data-design="vortex"] h2,
+html[data-design="vortex"] h3,
+html[data-design="vortex"] .head { font-family: var(--font-head); letter-spacing: 0.02em; }
+html[data-design="vortex"] h1 {
+  font-weight: 700; text-transform: uppercase; line-height: 0.95; font-size: 44px;
+  text-shadow: 0 0 24px rgba(111, 211, 220, 0.25);
+}
+html[data-design="vortex"] h2 {
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; font-size: 17px;
+  display: inline-flex; align-items: center; gap: 10px;
+}
+html[data-design="vortex"] .section-head h2::before,
+html[data-design="vortex"] .drift-panel h2::before {
+  content: ''; width: 14px; height: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent);
+  transform: skewX(-30deg);
+}
+html[data-design="vortex"] .eyebrow {
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0.22em; color: var(--accent);
+}
+html[data-design="vortex"] .eyebrow::before { content: '// '; opacity: 0.6; }
+html[data-design="vortex"] .link { color: var(--vx-sky); font-family: var(--font-mono); font-size: 11.5px !important; letter-spacing: 0.06em; }
+html[data-design="vortex"] .link:hover { color: #fff; text-shadow: 0 0 10px rgba(111, 211, 220, 0.6); }
+html[data-design="vortex"] :focus-visible { outline: 1px solid var(--vx-sky); outline-offset: 3px; box-shadow: 0 0 0 4px rgba(111, 211, 220, 0.25); }
+
+/* ---------- shell ---------- */
+html[data-design="vortex"] .drift-shell { background: transparent; }
+html[data-design="vortex"] .drift-main {
+  background: linear-gradient(90deg, rgba(6, 15, 24, 0.82) 0%, rgba(6, 15, 24, 0.55) 55%, rgba(6, 15, 24, 0.18) 100%);
+}
+html[data-design="vortex"][data-route="/stats"] .drift-main {
+  background: linear-gradient(180deg, rgba(6, 15, 24, 0.82) 0%, rgba(6, 15, 24, 0.66) 60%, rgba(6, 15, 24, 0.35) 100%);
+}
+html[data-design="vortex"] .section { border-bottom: 1px solid var(--hairline); position: relative; }
+html[data-design="vortex"] .section:not(:last-child)::after {
+  content: ''; position: absolute; left: 0; bottom: -1px; width: 48px; height: 1px; background: var(--accent); box-shadow: 0 0 8px var(--accent);
+}
+
+/* ---------- sidebar: stack of angled tabs ---------- */
+html[data-design="vortex"] .drift-sidebar {
+  background: linear-gradient(180deg, rgba(6, 15, 24, 0.86), rgba(6, 15, 24, 0.62)) !important;
+  backdrop-filter: blur(8px);
+  border-right: 1px solid rgba(111, 211, 220, 0.28) !important;
+  box-shadow: 1px 0 0 rgba(196, 236, 255, 0.05), 8px 0 30px rgba(0, 0, 0, 0.3);
+  position: relative;
+}
+html[data-design="vortex"] .drift-brand .head {
+  font-size: 22px !important; text-transform: uppercase; letter-spacing: 0.32em !important;
+  background: linear-gradient(90deg, #fff, var(--vx-sky)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html[data-design="vortex"] .drift-nav-link {
+  position: relative; overflow: hidden;
+  font-family: var(--font-head) !important; font-size: 15px !important; font-weight: 600 !important;
+  text-transform: uppercase; letter-spacing: 0.12em;
+  color: var(--text-muted) !important;
+  transition: transform 0.25s cubic-bezier(.2,.8,.2,1), color 0.2s ease, background 0.2s ease;
+}
+/* expanded: parallelogram tabs, each nudged a little further right like a fanned stack */
+html[data-design="vortex"] .drift-nav-link:not([style*="width: 44px"]) {
+  padding: 9px 18px 9px 14px !important; margin: 2px 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  background: linear-gradient(90deg, rgba(196, 236, 255, 0.06), rgba(196, 236, 255, 0.015)) !important;
+  border-left: 2px solid rgba(111, 211, 220, 0.25);
+}
+html[data-design="vortex"] .drift-nav-link:not([style*="width: 44px"]):nth-child(2) { transform: translateX(0); }
+html[data-design="vortex"] .drift-nav-link:not([style*="width: 44px"]):nth-child(3) { transform: translateX(3px); }
+html[data-design="vortex"] .drift-nav-link:not([style*="width: 44px"]):nth-child(4) { transform: translateX(6px); }
+html[data-design="vortex"] .drift-nav-link:not([style*="width: 44px"]):nth-child(5) { transform: translateX(9px); }
+html[data-design="vortex"] .drift-nav-link:not([style*="width: 44px"]):nth-child(6) { transform: translateX(12px); }
+html[data-design="vortex"] .drift-nav-link:not([style*="width: 44px"]):nth-child(7) { transform: translateX(15px); }
+html[data-design="vortex"] .drift-nav-link:not([style*="width: 44px"]):hover {
+  color: #fff !important; background: linear-gradient(90deg, rgba(111, 211, 220, 0.2), rgba(111, 211, 220, 0.03)) !important;
+  transform: translateX(8px) !important;
+}
+html[data-design="vortex"] .drift-nav-link.active {
+  color: #04121a !important; font-weight: 700 !important;
+  background: linear-gradient(90deg, #c4ecff, #6fd3dc 70%, rgba(111, 211, 220, 0.7)) !important;
+  border-left-color: #fff !important;
+  box-shadow: 0 0 24px rgba(111, 211, 220, 0.35);
+}
+html[data-design="vortex"] .drift-nav-link.active:not([style*="width: 44px"]) { transform: translateX(12px) !important; }
+html[data-design="vortex"] .drift-nav-link.active::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  transform: translateX(-120%) skewX(-20deg);
+  animation: vx-sweep 3.4s cubic-bezier(.5,0,.2,1) infinite;
+  pointer-events: none;
+}
+@keyframes vx-sweep { 0% { transform: translateX(-120%) skewX(-20deg); } 45%, 100% { transform: translateX(320%) skewX(-20deg); } }
+/* collapsed: chamfered icon keys */
+html[data-design="vortex"] .drift-nav-link[style*="width: 44px"] {
+  border-radius: 0 !important; clip-path: var(--vx-cut-sm);
+  background: rgba(196, 236, 255, 0.05) !important;
+}
+html[data-design="vortex"] .drift-nav-link[style*="width: 44px"]:hover { color: #fff !important; background: rgba(111, 211, 220, 0.2) !important; }
+/* account / settings */
+html[data-design="vortex"] .drift-sidebar > a:not(.drift-nav-link) {
+  font-family: var(--font-mono); font-size: 11.5px !important; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--text-muted) !important; border-radius: 0 !important;
+}
+html[data-design="vortex"] .drift-sidebar > a:not(.drift-nav-link):hover { color: #fff !important; }
+html[data-design="vortex"] .drift-sidebar > a.active:not(.drift-nav-link) { color: var(--accent) !important; background: transparent !important; }
+
+/* ---------- controls ---------- */
+html[data-design="vortex"] .pill {
+  border-radius: 0; clip-path: var(--vx-cut);
+  font-family: var(--font-mono); font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; font-size: 11px;
+  background: rgba(196, 236, 255, 0.06); border-color: var(--border); color: var(--text);
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+html[data-design="vortex"] .pill.sm { font-size: 10.5px; }
+html[data-design="vortex"] .pill:hover { background: rgba(111, 211, 220, 0.18); border-color: var(--accent); color: #fff; }
+html[data-design="vortex"] .pill.primary,
+html[data-design="vortex"] .pill.active { background: linear-gradient(90deg, #c4ecff, #6fd3dc); border-color: transparent; color: #04121a; }
+html[data-design="vortex"] .pill.danger { color: var(--danger); }
+html[data-design="vortex"] .tabs[style*="border-radius"] { border-radius: 0 !important; clip-path: var(--vx-cut); background: rgba(6, 18, 28, 0.5); }
+html[data-design="vortex"] .icon-btn { border-radius: 2px; }
+html[data-design="vortex"] .icon-btn:hover { background: rgba(111, 211, 220, 0.18); color: #fff; }
+html[data-design="vortex"] .icon-btn.outline { border-color: var(--border); clip-path: var(--vx-cut-sm); }
+html[data-design="vortex"] .icon-btn.on { color: var(--accent); background: rgba(111, 211, 220, 0.16); box-shadow: inset 0 -2px 0 var(--accent); }
+/* the big play buttons: chamfered, glowing */
+html[data-design="vortex"] .icon-btn[aria-label="Play"],
+html[data-design="vortex"] .icon-btn[aria-label="Pause"],
+html[data-design="vortex"] .icon-btn[aria-label^="Start Smart Flow"] {
+  border-radius: 0 !important; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  background: linear-gradient(135deg, #e6f8ff, #6fd3dc) !important; color: #04121a !important;
+  filter: drop-shadow(0 0 12px rgba(111, 211, 220, 0.55));
+}
+html[data-design="vortex"] .icon-btn[aria-label="Play"]:disabled { opacity: 0.45; }
+html[data-design="vortex"] .input {
+  border-radius: 0; clip-path: var(--vx-cut); background: rgba(6, 18, 28, 0.65); border-color: var(--border);
+  font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.04em;
+}
+html[data-design="vortex"] .input:focus { border-color: var(--vx-sky); outline: none; box-shadow: inset 0 0 0 1px var(--vx-sky), 0 0 18px rgba(111, 211, 220, 0.25); }
+html[data-design="vortex"] select { border-radius: 0 !important; }
+/* sliders: hairline track, diamond thumb */
+html[data-design="vortex"] input[type="range"] { --track-h: 2px; }
+html[data-design="vortex"] input[type="range"]:hover,
+html[data-design="vortex"] input[type="range"]:focus-visible,
+html[data-design="vortex"] input[type="range"]:active { --track-h: 3px; }
+html[data-design="vortex"] input[type="range"]::-webkit-slider-runnable-track { border-radius: 0; box-shadow: 0 0 8px rgba(111, 211, 220, 0.25); }
+html[data-design="vortex"] input[type="range"]::-webkit-slider-thumb { border-radius: 0; transform: rotate(45deg); background: #fff; border-color: var(--accent); }
+html[data-design="vortex"] input[type="range"]:hover::-webkit-slider-thumb,
+html[data-design="vortex"] input[type="range"]:active::-webkit-slider-thumb,
+html[data-design="vortex"] input[type="range"]:focus-visible::-webkit-slider-thumb { transform: rotate(45deg) scale(1.35); }
+html[data-design="vortex"] input[type="range"]::-moz-range-track,
+html[data-design="vortex"] input[type="range"]::-moz-range-progress { border-radius: 0; }
+html[data-design="vortex"] input[type="range"]::-moz-range-thumb { border-radius: 0; transform: rotate(45deg); }
+html[data-design="vortex"] input[type="range"]:hover::-moz-range-thumb,
+html[data-design="vortex"] input[type="range"]:active::-moz-range-thumb { transform: rotate(45deg) scale(1.35); }
+
+/* squarer art everywhere in the app frame */
+html[data-design="vortex"] :is(.drift-main, .drift-panel, .drift-player, .drift-nowplaying) div[aria-hidden][style*="border-radius"]:not([style*="border-radius: 999"]) { border-radius: 2px !important; }
+
+/* ---------- bracketed, tilting cards (shared recipe) ---------- */
+html[data-design="vortex"] .drift-home section[aria-label="Your go-tos"] > div[style*="grid"] > div.row,
+html[data-design="vortex"] .drift-home section[aria-label="Jump into a playlist"] > div > button,
+html[data-design="vortex"] .drift-home section[aria-label="Jump into a playlist"] > div > a,
+html[data-design="vortex"] .drift-home section[aria-label="Recently played"] > div > button,
+html[data-design="vortex"] .drift-home .grid-tiles > div,
+html[data-design="vortex"] .drift-stats .section:not([aria-label="Summary"]) > div[style*="grid"] > *,
+html[data-design="vortex"] .drift-stats .recent-card {
+  background: var(--vx-brackets), var(--vx-glass) !important;
+  box-shadow: inset 0 0 0 1px rgba(111, 211, 220, 0.1);
+  border-radius: 0 !important;
+  border: none !important;
+  padding: 12px !important;
+  transform: perspective(800px) rotateX(0) rotateY(0);
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(.2,.8,.2,1), box-shadow 0.25s ease, background 0.25s ease;
+  backdrop-filter: blur(4px);
+}
+html[data-design="vortex"] .drift-home section[aria-label="Your go-tos"] > div[style*="grid"] > div.row:hover,
+html[data-design="vortex"] .drift-home section[aria-label="Jump into a playlist"] > div > :is(button, a):hover,
+html[data-design="vortex"] .drift-home section[aria-label="Recently played"] > div > button:hover,
+html[data-design="vortex"] .drift-home .grid-tiles > div:hover,
+html[data-design="vortex"] .drift-stats .section:not([aria-label="Summary"]) > div[style*="grid"] > :is(button, div):hover,
+html[data-design="vortex"] .drift-stats .recent-card:hover {
+  background: var(--vx-brackets-hot), var(--vx-glass-hi) !important;
+  box-shadow: inset 0 0 0 1px rgba(111, 211, 220, 0.3), 0 14px 40px rgba(0, 0, 0, 0.35), 0 0 30px rgba(111, 211, 220, 0.12);
+  transform: perspective(800px) rotateX(5deg) rotateY(-7deg) translateY(-3px);
+}
+html[data-design="vortex"] .drift-home section[aria-label="Your go-tos"] > div[style*="grid"] > div.row > button { color: inherit; }
+
+/* =================== HOME =================== */
+html[data-design="vortex"] .drift-home > .row:first-child { border-bottom-color: rgba(111, 211, 220, 0.25) !important; position: relative; }
+html[data-design="vortex"] .drift-home h1 {
+  font-size: clamp(48px, 6.4vw, 96px) !important; margin-top: 10px !important; letter-spacing: 0.01em;
+  background: linear-gradient(180deg, #ffffff 30%, #c4ecff 80%, #6fd3dc);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 22px rgba(111, 211, 220, 0.3));
+  max-width: 11ch;
+}
+html[data-design="vortex"] .drift-home .grid-tiles > div > div:first-child > div[aria-hidden] { clip-path: var(--vx-cut); }
+html[data-design="vortex"] .drift-home .grid-tiles .icon-btn { right: 18px !important; bottom: 18px !important; }
+html[data-design="vortex"] .drift-home section[aria-label="Your week"] > div[style*="grid"] > div {
+  border-left: 2px solid var(--accent) !important; padding: 8px 0 8px 14px !important;
+  background: linear-gradient(90deg, rgba(111, 211, 220, 0.12), transparent 80%);
+}
+html[data-design="vortex"] .drift-home section[aria-label="Your week"] .head { font-size: 26px !important; font-weight: 700; }
+html[data-design="vortex"] .drift-home section[aria-label="Your week"] .muted,
+html[data-design="vortex"] .drift-home section .muted[style*="font-size: 11px"] { font-family: var(--font-mono); font-size: 10.5px !important; letter-spacing: 0.12em; text-transform: uppercase; }
+html[data-design="vortex"] .drift-home section .head[style*="font-size: 28"] { font-size: 40px !important; color: var(--accent) !important; }
+
+/* =================== NOW PLAYING PANEL =================== */
+html[data-design="vortex"] .drift-panel {
+  background: linear-gradient(180deg, rgba(6, 15, 24, 0.84), rgba(6, 15, 24, 0.7)) !important;
+  backdrop-filter: blur(12px);
+  border-left: 1px solid rgba(111, 211, 220, 0.3) !important;
+  box-shadow: -1px 0 0 rgba(196, 236, 255, 0.05), -12px 0 40px rgba(0, 0, 0, 0.35) !important;
+}
+html[data-design="vortex"] .drift-panel h2 { font-family: var(--font-mono); font-size: 11px !important; letter-spacing: 0.24em; }
+html[data-design="vortex"] .drift-panel > div[aria-hidden] {
+  outline: 1px solid rgba(196, 236, 255, 0.35); outline-offset: 6px;
+  box-shadow: 0 0 0 6px rgba(6, 15, 24, 0.4), 0 0 40px rgba(111, 211, 220, 0.25);
+  margin: 6px;
+  width: calc(100% - 12px) !important;
+}
+html[data-design="vortex"] .drift-panel .head { font-size: 24px !important; text-transform: uppercase; line-height: 1.05; }
+html[data-design="vortex"] .drift-panel > div[style*="border-bottom"] {
+  background: var(--vx-brackets), rgba(6, 18, 28, 0.4); padding: 12px !important; border-bottom: none !important;
+}
+html[data-design="vortex"] .queue-row { border-radius: 0 !important; border-bottom-color: var(--hairline) !important; border-left: 2px solid transparent !important; transition: background 0.15s ease, border-color 0.15s ease; }
+html[data-design="vortex"] .queue-row:hover,
+html[data-design="vortex"] .queue-row:focus-visible { background: linear-gradient(90deg, rgba(111, 211, 220, 0.18), transparent) !important; border-left-color: var(--accent) !important; }
+
+/* =================== PLAYER BAR =================== */
+html[data-design="vortex"] .drift-player {
+  background: linear-gradient(180deg, rgba(8, 22, 34, 0.88), rgba(4, 11, 18, 0.94));
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(111, 211, 220, 0.35) !important;
+  box-shadow: 0 -1px 0 rgba(196, 236, 255, 0.06), 0 -10px 40px rgba(0, 0, 0, 0.35);
+  position: relative;
+}
+html[data-design="vortex"] .drift-player > div:first-child { border-right-color: var(--hairline) !important; }
+html[data-design="vortex"] .drift-player [style*="tabular-nums"] { font-family: var(--font-mono); font-size: 11px !important; }
+
+/* =================== FULL-SCREEN NOW PLAYING =================== */
+html[data-design="vortex"] .drift-nowplaying {
+  background: radial-gradient(ellipse at 30% 50%, transparent 0 30%, rgba(6, 15, 24, 0.35) 60%, rgba(6, 15, 24, 0.7) 100%) !important;
+}
+/* the 3D cover at the eye of the storm replaces the DOM cover (space kept so the 3D plane can align to it) */
+html[data-design="vortex"][data-vortex-gl] .drift-nowplaying > div:nth-child(2) > div:first-child > div:first-child { opacity: 0; }
+html[data-design="vortex"] .drift-nowplaying h1 { font-size: clamp(36px, 4vw, 58px) !important; text-shadow: 0 0 30px rgba(111, 211, 220, 0.45), 0 2px 8px rgba(0, 0, 0, 0.6); }
+html[data-design="vortex"] .drift-nowplaying h1 + .muted { font-family: var(--font-mono); font-size: 13px !important; letter-spacing: 0.08em; color: var(--vx-sky); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+html[data-design="vortex"] .drift-nowplaying > .row:first-child .head { text-transform: uppercase; letter-spacing: 0.3em; font-size: 18px !important; }
+html[data-design="vortex"] .drift-nowplaying div[role="tabpanel"] {
+  background: var(--vx-brackets), rgba(6, 15, 24, 0.66);
+  backdrop-filter: blur(10px);
+  padding: 18px 20px !important;
+  box-shadow: inset 0 0 0 1px rgba(111, 211, 220, 0.12);
+}
+html[data-design="vortex"] .drift-nowplaying [role="listitem"] { text-transform: uppercase; letter-spacing: 0.02em; }
+html[data-design="vortex"] .drift-nowplaying [role="listitem"][aria-current="true"] { color: #fff !important; text-shadow: 0 0 18px rgba(111, 211, 220, 0.7); }
+html[data-design="vortex"] .drift-nowplaying [role="listitem"]:hover { color: var(--vx-sky) !important; }
+html[data-design="vortex"] .drift-nowplaying > div:last-child[style*="column"] {
+  padding: 14px 24px 4px; margin: 0 auto; width: min(780px, 100%);
+  background: linear-gradient(180deg, transparent, rgba(6, 15, 24, 0.55));
+}
+html[data-design="vortex"] .drift-nowplaying [style*="tabular-nums"] { font-family: var(--font-mono); }
+
+/* =================== STATS =================== */
+html[data-design="vortex"] .drift-stats h1 { font-size: clamp(40px, 4.6vw, 68px); }
+html[data-design="vortex"] .drift-stats > div:first-child .muted { font-family: var(--font-mono); font-size: 11px !important; letter-spacing: 0.14em; text-transform: uppercase; }
+html[data-design="vortex"] .drift-stats div[role="status"] { border-radius: 0 !important; background: var(--vx-brackets), var(--vx-glass); border-color: rgba(255, 197, 140, 0.35) !important; }
+/* summary: one giant luminous readout + four bracketed gauges */
+html[data-design="vortex"] .drift-stats section[aria-label="Summary"] .head[style*="font-size: 64px"] {
+  font-size: clamp(72px, 9vw, 128px) !important; color: #fff !important;
+  text-shadow: 0 0 30px rgba(111, 211, 220, 0.6), 0 0 2px #c4ecff;
+  letter-spacing: 0.01em;
+}
+html[data-design="vortex"] .drift-stats section[aria-label="Summary"] > div:first-child .muted { font-family: var(--font-mono); font-size: 11.5px !important; letter-spacing: 0.1em; text-transform: uppercase; color: var(--vx-sky); }
+html[data-design="vortex"] .drift-stats section[aria-label="Summary"] > div:last-child > div {
+  border-left: none !important; padding: 14px 14px 12px !important;
+  background: var(--vx-brackets), linear-gradient(0deg, rgba(111, 211, 220, 0.16), rgba(6, 18, 28, 0.5) 70%);
+  position: relative;
+}
+html[data-design="vortex"] .drift-stats section[aria-label="Summary"] > div:last-child > div::after {
+  content: ''; position: absolute; left: 14px; right: 14px; bottom: 6px; height: 3px;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 6px); opacity: 0.6;
+}
+html[data-design="vortex"] .drift-stats section[aria-label="Summary"] > div:last-child .head { font-size: 30px !important; }
+html[data-design="vortex"] .drift-stats section[aria-label="Summary"] > div:last-child .muted,
+html[data-design="vortex"] .drift-stats .section:not([aria-label="Summary"]) > div[style*="grid"] .muted { font-family: var(--font-mono); font-size: 10.5px !important; letter-spacing: 0.08em; text-transform: uppercase; }
+/* genre mix: segmented gauge */
+html[data-design="vortex"] .drift-stats div[role="img"][aria-label^="Genre mix"] {
+  height: 22px !important; border-radius: 0 !important; gap: 4px !important; padding: 4px;
+  border: 1px solid rgba(111, 211, 220, 0.35); background: rgba(6, 18, 28, 0.6);
+  clip-path: var(--vx-cut-sm);
+}
+html[data-design="vortex"] .drift-stats div[role="img"][aria-label^="Genre mix"] > div {
+  background: repeating-linear-gradient(90deg, var(--vx-sky) 0 5px, transparent 5px 7px) !important;
+  box-shadow: 0 0 12px rgba(111, 211, 220, 0.35);
+}
+html[data-design="vortex"] .drift-stats section[aria-label="Genre mix"] span[aria-hidden] { border-radius: 0 !important; transform: rotate(45deg); background: var(--vx-sky) !important; }
+html[data-design="vortex"] .drift-stats section[aria-label="Genre mix"] .row { font-family: var(--font-mono); font-size: 11.5px !important; letter-spacing: 0.04em; }
+/* top rows: rank numbers in display type */
+html[data-design="vortex"] .drift-stats .section:not([aria-label="Summary"]) > div[style*="grid"] .truncate[style*="font-weight: 600"] { font-family: var(--font-head); font-size: 15px !important; text-transform: uppercase; letter-spacing: 0.04em; }
+/* recently played */
+html[data-design="vortex"] .drift-stats .recent-chip { border-radius: 0; clip-path: var(--vx-cut-sm); font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; background: rgba(196, 236, 255, 0.08); color: var(--vx-sky); }
+html[data-design="vortex"] .drift-stats .recent-chip.accent { background: rgba(255, 197, 140, 0.16); color: var(--vx-warm); }
+html[data-design="vortex"] .drift-stats .recent-play { border-radius: 0; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); background: var(--vx-sky); }
+/* heatmap: crisp LED matrix */
+html[data-design="vortex"] .drift-stats section[aria-label="When you listen"] div[style*="repeat(24"] { gap: 3px !important; }
+html[data-design="vortex"] .drift-stats section[aria-label="When you listen"] div[style*="repeat(24"] > div {
+  border-radius: 0 !important; height: 16px !important; background: var(--vx-sky) !important; box-shadow: 0 0 6px rgba(111, 211, 220, 0.4);
+}
+html[data-design="vortex"] .drift-stats section[aria-label="When you listen"] .muted,
+html[data-design="vortex"] .drift-stats section[aria-label="When you listen"] .faint { font-family: var(--font-mono); font-size: 10px !important; letter-spacing: 0.08em; text-transform: uppercase; }
+html[data-design="vortex"] .drift-stats section[aria-label="When you listen"],
+html[data-design="vortex"] .drift-stats section[aria-label="Habits"] {
+  background: var(--vx-brackets), var(--vx-glass); padding: 18px 20px; backdrop-filter: blur(4px);
+}
+/* habits: readout rows */
+html[data-design="vortex"] .drift-stats section[aria-label="Habits"] > div[style*="space-between"] { border-bottom: 1px dashed rgba(111, 211, 220, 0.22) !important; }
+html[data-design="vortex"] .drift-stats section[aria-label="Habits"] > div .muted { font-family: var(--font-mono); font-size: 11px !important; letter-spacing: 0.1em; text-transform: uppercase; }
+html[data-design="vortex"] .drift-stats section[aria-label="Habits"] > div .head { font-size: 20px !important; color: var(--vx-sky); }
+
+/* =================== OVERLAY HUD =================== */
+html[data-design="vortex"] .vx-hud {
+  position: absolute; right: 24px; bottom: 96px;
+  display: flex; align-items: center; gap: 12px; flex-direction: row-reverse;
+  opacity: 0.88; transition: right 0.3s ease, bottom 0.3s ease;
+  color: var(--vx-sky); font-family: var(--font-mono);
+}
+html[data-design="vortex"]:has(.drift-panel) .vx-hud { right: calc(var(--panel-w) + 24px); }
+html[data-design="vortex"] .vx-hud--np { bottom: 28px; right: 32px; }
+html[data-design="vortex"] .vx-hud__ring { filter: drop-shadow(0 0 6px rgba(111, 211, 220, 0.5)); overflow: visible; }
+html[data-design="vortex"] .vx-hud .vx-l1 { fill: rgba(6, 15, 24, 0.45); stroke: rgba(196, 236, 255, 0.35); stroke-width: 0.6; }
+html[data-design="vortex"] .vx-hud .vx-tick { stroke: rgba(196, 236, 255, 0.45); stroke-width: 0.6; }
+html[data-design="vortex"] .vx-hud .vx-tick-l { stroke: #6fd3dc; stroke-width: 1.2; }
+html[data-design="vortex"] .vx-hud .vx-dir { fill: #c4ecff; font-size: 7px; font-family: var(--font-mono); text-anchor: middle; font-weight: 600; }
+html[data-design="vortex"] .vx-hud .vx-dash { fill: none; stroke: rgba(111, 211, 220, 0.6); stroke-width: 0.8; stroke-dasharray: 2 3; }
+html[data-design="vortex"] .vx-hud .vx-arrow { fill: #ffc58c; }
+html[data-design="vortex"] .vx-hud .vx-beat { fill: #ffffff; }
+html[data-design="vortex"] .vx-hud__read {
+  display: grid; grid-template-columns: auto auto; column-gap: 10px; row-gap: 2px; align-items: baseline;
+  padding: 8px 12px; background: var(--vx-brackets), rgba(6, 15, 24, 0.55);
+  text-shadow: 0 0 8px rgba(111, 211, 220, 0.4);
+}
+html[data-design="vortex"] .vx-hud__k { font-size: 9px; letter-spacing: 0.22em; color: var(--text-faint); }
+html[data-design="vortex"] .vx-hud__v { font-family: var(--font-head); font-size: 22px; font-weight: 700; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+html[data-design="vortex"] .vx-hud__v small { font-family: var(--font-mono); font-size: 8px; margin-left: 3px; color: var(--vx-sky); font-weight: 400; }
+html[data-design="vortex"] .vx-hud__state { grid-column: 1 / -1; font-size: 9px; letter-spacing: 0.24em; color: var(--text-faint); margin-top: 2px; }
+html[data-design="vortex"] .vx-hud__state.on { color: #6fd3dc; }
+@media (max-width: 959px) { html[data-design="vortex"] .vx-hud { display: none; } }
+
+/* ---------- motion preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-design="vortex"] .drift-nav-link.active::after { animation: none; display: none; }
+  html[data-design="vortex"] * { transition-duration: 0.01ms !important; }
+  html[data-design="vortex"] :is(.drift-home, .drift-stats) :is(div, button, a):hover { transform: none !important; }
+}

@@ -1,5 +1,5 @@
 // App frame: collapsible sidebar, page content, right Now Playing panel, bottom player bar.
-import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useDrift, useCurrentTrack } from '../store/useDrift';
 import { Icon } from '../components/Icon';
@@ -9,6 +9,9 @@ import { spaceTogglesPlayback } from '../lib/keys';
 import { Logo, logoMarkup } from '../components/Logo';
 import { useLyrics, currentLineIndex } from '../lib/lyrics';
 import * as spotifyPlayer from '../player/spotifyPlayer';
+import { PageTransition } from '../designs/PageTransition';
+import { useDesign } from '../designs/DesignHost';
+import { useShallow } from 'zustand/react/shallow';
 
 const NAV = [
   { to: '/', label: 'Home', icon: 'home', end: true },
@@ -47,8 +50,8 @@ function Sidebar() {
     ? { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, borderRadius: 12, textDecoration: 'none', color: isActive ? 'var(--accent)' : 'var(--text-muted)', background: isActive ? 'var(--accent-soft)' : 'transparent' }
     : { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', textDecoration: 'none', fontSize: 14, color: isActive ? 'var(--accent)' : 'var(--text-muted)', fontWeight: isActive ? 600 : 400 };
   return (
-    <nav aria-label="Main" style={{ width: collapsed ? 'var(--sidebar-w-collapsed)' : 'var(--sidebar-w)', flex: 'none', borderRight: '1px solid var(--hairline)', padding: collapsed ? '28px 0' : '32px 28px', display: 'flex', flexDirection: 'column', alignItems: collapsed ? 'center' : 'stretch', gap: 4, transition: 'width 180ms ease', overflow: 'hidden' }}>
-      <div style={{ display: 'flex', flexDirection: collapsed ? 'column' : 'row', alignItems: 'center', gap: collapsed ? 14 : 10, marginBottom: collapsed ? 20 : 28 }}>
+    <nav aria-label="Main" className="drift-sidebar" style={{ width: collapsed ? 'var(--sidebar-w-collapsed)' : 'var(--sidebar-w)', flex: 'none', borderRight: '1px solid var(--hairline)', padding: collapsed ? '28px 0' : '32px 28px', display: 'flex', flexDirection: 'column', alignItems: collapsed ? 'center' : 'stretch', gap: 4, transition: 'width 180ms ease', overflow: 'hidden' }}>
+      <div className="drift-brand" style={{ display: 'flex', flexDirection: collapsed ? 'column' : 'row', alignItems: 'center', gap: collapsed ? 14 : 10, marginBottom: collapsed ? 20 : 28 }}>
         <Logo size={30} />
         {!collapsed && <span className="head" style={{ fontWeight: 700, fontSize: 17 }}>Drift</span>}
         <button type="button" className="icon-btn sm" onClick={toggleNav} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} style={{ marginLeft: collapsed ? 0 : 'auto', color: 'var(--text-muted)' }}>
@@ -56,7 +59,7 @@ function Sidebar() {
         </button>
       </div>
       {NAV.map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.end} style={linkStyle} aria-label={collapsed ? n.label : undefined} title={collapsed ? n.label : undefined}>
+        <NavLink key={n.to} to={n.to} end={n.end} className="drift-nav-link" style={linkStyle} aria-label={collapsed ? n.label : undefined} title={collapsed ? n.label : undefined}>
           <Icon name={n.icon} />{!collapsed && <span>{n.label}</span>}
         </NavLink>
       ))}
@@ -73,8 +76,10 @@ function Sidebar() {
 
 function LyricsPreview() {
   const t = useCurrentTrack();
-  const positionMs = useDrift((s) => s.positionMs);
   const { status, lyrics } = useLyrics(t);
+  const synced = status === 'found' ? lyrics?.synced ?? null : null;
+  // Re-render only when the sung line changes, not on every position tick.
+  const idx = useDrift((s) => (synced ? currentLineIndex(synced, s.positionMs) : -1));
   if (status === 'loading' || status === 'idle') return <div className="faint" style={{ fontSize: 13 }}>Looking for lyrics…</div>;
   if (!lyrics || status !== 'found') return <div className="faint" style={{ fontSize: 13 }}>No lyrics found for this song.</div>;
   const lines = lyrics.synced;
@@ -82,7 +87,6 @@ function LyricsPreview() {
     const first = (lyrics.plain ?? '').split('\n').filter(Boolean).slice(0, 3);
     return <div className="muted" style={{ fontSize: 13, lineHeight: 1.7 }}>{first.map((l, i) => <div key={i} className="truncate">{l}</div>)}</div>;
   }
-  const idx = currentLineIndex(lines, positionMs);
   const show = [idx - 1, idx, idx + 1].map((i) => (i >= 0 && i < lines.length ? lines[i] : null));
   return (
     <div aria-live="off">
@@ -104,9 +108,9 @@ function NowPlayingPanel({ overlay }: { overlay?: boolean }) {
   const tracks = useDrift((s) => s.tracks);
   const setPanelOpen = useDrift((s) => s.setPanelOpen);
   const playFromQueue = useDrift((s) => s.playFromQueue);
-  const fromPl = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId));
+  const fromPlName = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId)?.name);
   return (
-    <aside aria-label="Now playing" style={{ width: 'var(--panel-w)', flex: 'none', borderLeft: '1px solid var(--hairline)', padding: '28px 24px 32px', display: 'flex', flexDirection: 'column', gap: 18, overflowY: 'auto',
+    <aside aria-label="Now playing" className="drift-panel" style={{ width: 'var(--panel-w)', flex: 'none', borderLeft: '1px solid var(--hairline)', padding: '28px 24px 32px', display: 'flex', flexDirection: 'column', gap: 18, overflowY: 'auto',
       ...(overlay ? { position: 'fixed', top: 0, right: 0, bottom: 77, zIndex: 45, background: 'var(--bg)', boxShadow: '-12px 0 32px rgba(0,0,0,.35)' } : {}) }}>
       <style>{'.queue-row:hover,.queue-row:focus-visible{background:var(--accent-soft)!important}'}</style>
       <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -129,7 +133,7 @@ function NowPlayingPanel({ overlay }: { overlay?: boolean }) {
             <div className="head" style={{ fontSize: 18, fontWeight: 700 }}>{t.title}</div>
             <div className="muted" style={{ fontSize: 13, marginTop: 4 }}><Link to={`/artist?name=${encodeURIComponent(t.artist)}`} style={{ color: 'inherit' }}>{t.artist}</Link> · {t.album}</div>
             <div className="row muted" style={{ gap: 6, fontSize: 11, marginTop: 8 }}>
-              {fromPl ? <>From {fromPl.name} via</> : <>Playing via</>} <SourceBadge source={activeSource(t) ?? t.sources[0]} />
+              {fromPlName ? <>From {fromPlName} via</> : <>Playing via</>} <SourceBadge source={activeSource(t) ?? t.sources[0]} />
             </div>
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -176,15 +180,31 @@ function useSpotifyError(): string | null {
   return err;
 }
 
+/** The ticking part of the player (time labels + seek slider), isolated so only it re-renders on position updates. */
+function PositionRow({ dur, disabled }: { dur: number; disabled: boolean }) {
+  const positionMs = useDrift((s) => s.positionMs);
+  return (
+    <div style={{ width: '100%', maxWidth: 560, display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums', contain: 'layout style' }}>
+      <span style={{ color: 'var(--text)' }}>{formatMs(positionMs)}</span>
+      <Slider min={0} max={Math.max(1, dur)} value={Math.min(positionMs, dur)} onChange={seekTo} aria-label="Song position" disabled={disabled} style={{ flex: 1 }} />
+      <span>-{formatMs(Math.max(0, dur - positionMs))}</span>
+    </div>
+  );
+}
+
 function PlayerBar() {
   const spotifyErr = useSpotifyError();
   const t = useCurrentTrack();
-  const s = useDrift();
+  // Narrow subscription: everything the bar shows except the position (see PositionRow).
+  const s = useDrift(useShallow((st) => ({
+    panelOpen: st.panelOpen, setPanelOpen: st.setPanelOpen, shuffle: st.shuffle, toggleShuffle: st.toggleShuffle, prev: st.prev,
+    togglePlay: st.togglePlay, isPlaying: st.isPlaying, repeat: st.repeat, cycleRepeat: st.cycleRepeat, volume: st.volume, setVolume: st.setVolume,
+  })));
   const collapsed = useNavCollapsed();
   const mode = playbackModeFor(t);
   const dur = t?.durationMs ?? 0;
   return (
-    <footer aria-label="Player" style={{ display: 'flex', borderTop: '1px solid var(--hairline)', minHeight: 76 }}>
+    <footer aria-label="Player" className="drift-player" style={{ display: 'flex', borderTop: '1px solid var(--hairline)', minHeight: 76 }}>
       <div style={{ width: collapsed ? 'var(--sidebar-w-collapsed)' : 'var(--sidebar-w)', flex: 'none', borderRight: '1px solid var(--hairline)', padding: collapsed ? '14px 0' : '14px 20px', display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'flex-start', gap: 10, minWidth: 0, transition: 'width 180ms ease' }}>
         {t ? <TrackCover track={t} size={40} /> : <Cover hue={220} size={40} />}
         {!collapsed && (
@@ -207,11 +227,7 @@ function PlayerBar() {
               <Icon name="repeat" />{s.repeat === 'one' && <span style={{ fontSize: 9, fontWeight: 700, marginLeft: -4 }}>1</span>}
             </button>
           </div>
-          <div style={{ width: '100%', maxWidth: 560, display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-            <span style={{ color: 'var(--text)' }}>{formatMs(s.positionMs)}</span>
-            <Slider min={0} max={Math.max(1, dur)} value={Math.min(s.positionMs, dur)} onChange={seekTo} aria-label="Song position" disabled={!t} style={{ flex: 1 }} />
-            <span>-{formatMs(Math.max(0, dur - s.positionMs))}</span>
-          </div>
+          <PositionRow dur={dur} disabled={!t} />
           {t && mode === 'preview' && <div className="faint" style={{ fontSize: 10 }}>Preview mode: {activeSource(t) === 'youtube' ? 'YouTube' : 'Spotify'} playback turns on once connected</div>}
           {t && mode === 'spotify' && spotifyErr && <div style={{ fontSize: 10, color: 'var(--danger)' }}>{spotifyErr}</div>}
         </div>
@@ -229,11 +245,13 @@ const ACCENT_HEX: Record<string, string> = { blue: '#8CB8FF', lavender: '#B9A6FF
 
 export function useThemeSync() {
   const accent = useDrift((s) => s.settings.accent);
+  // The wind designs are dark-only; only Classic honours the light ('white') accent theme.
+  const classic = useDesign((d) => d.id) === 'classic';
   useEffect(() => {
     const el = document.documentElement;
-    el.dataset.theme = accent === 'white' ? 'light' : 'dark';
+    el.dataset.theme = classic && accent === 'white' ? 'light' : 'dark';
     el.dataset.accent = accent;
-  }, [accent]);
+  }, [accent, classic]);
   // Browser tab icon: the logo on a dark rounded tile, in the accent colour.
   useEffect(() => {
     const color = ACCENT_HEX[accent] ?? '#8CB8FF';
@@ -279,11 +297,11 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div className="drift-shell" style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <Sidebar />
-        <main style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
-          <Outlet />
+        <main className="drift-main" style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+          <PageTransition />
         </main>
         {panelOpen && !overlayPanel && <NowPlayingPanel />}
         {panelOpen && overlayPanel && (

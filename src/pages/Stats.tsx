@@ -53,7 +53,7 @@ function TopRow({ title, items, round, onPlay }: { title: string; items: RankedI
       </div>
       {items.length === 0 ? <div className="muted" style={{ fontSize: 13 }}>Nothing yet for this period.</div> : (
         <>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${visible.length >= PREVIEW ? 'auto-fit' : 'auto-fill'}, minmax(130px, 1fr))`, gap: 20 }}>
           {visible.map((it) => {
             const body = (
               <>
@@ -207,7 +207,7 @@ export default function StatsPage() {
   const subtitle = source === 'drift' ? 'From your Drift listening only' : usingSample ? 'Your Drift listening plus sample data' : hasImported ? 'From your Spotify history and Drift listening' : 'From your Drift listening';
 
   return (
-    <div className="page">
+    <div className="page drift-stats">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
         <div>
           <h1>{statsTitle}</h1>

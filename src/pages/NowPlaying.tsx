@@ -1,13 +1,14 @@
 import { spaceTogglesPlayback } from '../lib/keys';
 import { Logo } from '../components/Logo';
 // Full-screen Now Playing: big cover, Lyrics / Up next / Why this song tabs, full controls.
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useLyrics, currentLineIndex } from '../lib/lyrics';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDrift, useCurrentTrack } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { TrackCover, formatMs, SourceBadge, Slider } from '../components/ui';
 import { seekTo, skipNext } from '../player/engine';
+import { useShallow } from 'zustand/react/shallow';
 
 type Tab = 'lyrics' | 'queue' | 'why';
 const TABS: { id: Tab; label: string }[] = [
@@ -18,11 +19,11 @@ const TABS: { id: Tab; label: string }[] = [
 
 function LyricsTab() {
   const t = useCurrentTrack();
-  const positionMs = useDrift((s) => s.positionMs);
   const { status, lyrics, retry } = useLyrics(t);
   const listRef = useRef<HTMLDivElement>(null);
   const lines = lyrics?.synced ?? null;
-  const idx = lines ? currentLineIndex(lines, positionMs) : -1;
+  // Re-render only when the sung line changes, not on every position tick.
+  const idx = useDrift((s) => (lines ? currentLineIndex(lines, s.positionMs) : -1));
 
   // Keep the current line in view (centred) as the song plays.
   useEffect(() => {
@@ -70,7 +71,7 @@ function QueueTab() {
   const queue = useDrift((s) => s.queue);
   const tracks = useDrift((s) => s.tracks);
   const playFromQueue = useDrift((s) => s.playFromQueue);
-  const fromPl = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId));
+  const fromPlName = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId)?.name);
   if (!queue.length) return <div className="muted" style={{ fontSize: 14 }}>Nothing queued yet. Smart Flow fills this as you listen.</div>;
   const playlistItems = queue.map((q, i) => ({ q, i })).filter(({ q }) => q.from !== 'flow');
   const flowItems = queue.map((q, i) => ({ q, i })).filter(({ q }) => q.from === 'flow');
@@ -95,7 +96,7 @@ function QueueTab() {
       <style>{'.queue-row:hover,.queue-row:focus-visible{background:var(--accent-soft)!important}'}</style>
       {playlistItems.length > 0 && (
         <div>
-          <div className="eyebrow" style={{ marginBottom: 4 }}>{fromPl ? `From ${fromPl.name}` : 'Queued by you'}</div>
+          <div className="eyebrow" style={{ marginBottom: 4 }}>{fromPlName ? `From ${fromPlName}` : 'Queued by you'}</div>
           {playlistItems.map(row)}
         </div>
       )}
@@ -111,19 +112,19 @@ function QueueTab() {
 
 function WhyTab() {
   const t = useCurrentTrack();
-  const fromPl = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId));
+  const fromPlName = useDrift((s) => s.playlists.find((p) => p.id === s.playingFromPlaylistId)?.name);
   const plays = useDrift((s) => s.plays);
   const reason = useDrift((s) => s.currentReason);
+  const count = useMemo(() => (t ? plays.filter((p) => p.trackId === t.id || (p.master_metadata_track_name === t.title && p.master_metadata_album_artist_name === t.artist)).length : 0), [plays, t]);
   if (!t) return null;
-  const count = plays.filter((p) => p.trackId === t.id || (p.master_metadata_track_name === t.title && p.master_metadata_album_artist_name === t.artist)).length;
   const f = t.features;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ fontSize: 15, lineHeight: 1.7 }}>
         {reason && reason.startsWith('Smart Flow')
           ? <>Smart Flow picked this: <strong>{reason.replace(/^Smart Flow:\s*/, '')}</strong>, following the song before it.</>
-          : fromPl
-          ? <>It's in your playlist <strong>{fromPl.name}</strong>. After the playlist, Smart Flow keeps a similar tempo and mood.</>
+          : fromPlName
+          ? <>It's in your playlist <strong>{fromPlName}</strong>. After the playlist, Smart Flow keeps a similar tempo and mood.</>
           : <>You started this song. Smart Flow will follow it with songs that sound and feel similar, leaning towards songs you've added to playlists.</>}
       </div>
       <div className="row" style={{ gap: 20, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-muted)' }}>
@@ -138,14 +139,28 @@ function WhyTab() {
   );
 }
 
+/** Time labels + seek slider: the only part of the page that re-renders on every position tick. */
+function PositionRow({ dur }: { dur: number }) {
+  const positionMs = useDrift((s) => s.positionMs);
+  return (
+    <div style={{ width: '100%', maxWidth: 720, display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums', contain: 'layout style' }}>
+      <span style={{ color: 'var(--text)' }}>{formatMs(positionMs)}</span>
+      <Slider min={0} max={Math.max(1, dur)} value={Math.min(positionMs, dur)} onChange={seekTo} aria-label="Song position" style={{ flex: 1 }} />
+      <span>-{formatMs(Math.max(0, dur - positionMs))}</span>
+    </div>
+  );
+}
+
 export default function NowPlayingPage() {
   const t = useCurrentTrack();
-  const s = useDrift();
+  const s = useDrift(useShallow((st) => ({
+    shuffle: st.shuffle, toggleShuffle: st.toggleShuffle, prev: st.prev, togglePlay: st.togglePlay, isPlaying: st.isPlaying, repeat: st.repeat, cycleRepeat: st.cycleRepeat,
+  })));
+  const fromPlName = useDrift((st) => st.playlists.find((p) => p.id === st.playingFromPlaylistId)?.name);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const rawTab = params.get('tab') as Tab | null;
   const tab: Tab = rawTab && TABS.some((x) => x.id === rawTab) ? rawTab : 'lyrics';
-  const fromPl = s.playlists.find((p) => p.id === s.playingFromPlaylistId);
 
   const exit = () => { if (window.history.length > 1) navigate(-1); else navigate('/'); };
 
@@ -163,12 +178,12 @@ export default function NowPlayingPage() {
   const dur = t?.durationMs ?? 0;
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: '28px 56px 32px', background: 'var(--bg)' }}>
+    <div className="drift-nowplaying" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: '28px 56px 32px', background: 'var(--bg)' }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <div className="row" style={{ gap: 10 }}>
           <Logo size={26} />
           <span className="head" style={{ fontWeight: 700, fontSize: 15 }}>Drift</span>
-          {fromPl && <span className="muted" style={{ fontSize: 12, marginLeft: 12 }}>Playing from {fromPl.name}</span>}
+          {fromPlName && <span className="muted" style={{ fontSize: 12, marginLeft: 12 }}>Playing from {fromPlName}</span>}
         </div>
         <button type="button" className="pill sm" onClick={exit}><Icon name="shrink" size={16} /> Exit full screen</button>
       </div>
@@ -214,11 +229,7 @@ export default function NowPlayingPage() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-            <div style={{ width: '100%', maxWidth: 720, display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-              <span style={{ color: 'var(--text)' }}>{formatMs(s.positionMs)}</span>
-              <Slider min={0} max={Math.max(1, dur)} value={Math.min(s.positionMs, dur)} onChange={seekTo} aria-label="Song position" style={{ flex: 1 }} />
-              <span>-{formatMs(Math.max(0, dur - s.positionMs))}</span>
-            </div>
+            <PositionRow dur={dur} />
             <div className="row" style={{ gap: 14 }}>
               <button type="button" className={`icon-btn ${s.shuffle ? 'on' : ''}`} onClick={s.toggleShuffle} aria-label="Shuffle" aria-pressed={s.shuffle} style={{ width: 44, height: 44 }}><Icon name="shuffle" /></button>
               <button type="button" className="icon-btn" onClick={s.prev} aria-label="Previous" style={{ width: 44, height: 44 }}><Icon name="prev" /></button>

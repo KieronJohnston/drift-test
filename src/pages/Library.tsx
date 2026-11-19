@@ -145,6 +145,7 @@ export default function LibraryPage() {
   }, [tab, playlists, tracks, tracksMap, byTrack, byArtist, query, sort, plays]);
 
   const activeId = selectedId && items.some((i) => i.id === selectedId) ? selectedId : items[0]?.id ?? null;
+  const localCount = useMemo(() => tracks.reduce((n, t) => n + (t.sources.includes('local') ? 1 : 0), 0), [tracks]);
   const libraryEmpty = tracks.length === 0 && playlists.every((p) => p.trackIds.length === 0);
 
   const newPlaylist = async () => {
@@ -160,7 +161,7 @@ export default function LibraryPage() {
         <div>
           <h1>Your Library</h1>
           <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>
-            {playlists.length} playlists · {tracks.length} songs · {tracks.filter((t) => t.sources.includes('local')).length} local files
+            {playlists.length} playlists · {tracks.length} songs · {localCount} local files
           </div>
         </div>
         {tab === 'playlists' && <button type="button" className="pill" onClick={newPlaylist}><Icon name="plus" size={16} /> New playlist</button>}
@@ -206,7 +207,7 @@ export default function LibraryPage() {
               {items.map((i) => {
                 const on = i.id === activeId;
                 return (
-                  <button key={i.id} role="listitem" type="button" onClick={() => select(tab, i.id)} aria-current={on ? 'true' : undefined}
+                  <button key={i.id} role="listitem" type="button" className="cv-row" onClick={() => select(tab, i.id)} aria-current={on ? 'true' : undefined}
                     style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px', margin: '0 -8px', border: 'none', borderRadius: 10, cursor: 'pointer', textAlign: 'left', background: on ? 'var(--accent-soft)' : 'transparent' }}>
                     <Cover hue={i.hue} label={i.title} size={40} round={i.round} src={i.art} mosaic={i.mosaic} />
                     <span style={{ flex: 1, minWidth: 0 }}>
@@ -348,7 +349,7 @@ function PlaylistDetail({ playlist, byTrack, onDeleted }: { playlist: Playlist; 
         {list.map((t, i) => {
           const playing = currentId === t.id;
           return (
-            <div key={`${t.id}-${i}`} className="list-row"
+            <div key={`${t.id}-${i}`} className={editing ? 'list-row' : 'list-row cv-row'}
               draggable={editing}
               onDragStart={(e) => { if (!editing) return; setDragIdx(i); e.dataTransfer.effectAllowed = 'move'; }}
               onDragOver={(e) => { if (editing && dragIdx != null) e.preventDefault(); }}

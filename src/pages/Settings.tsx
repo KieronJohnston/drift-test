@@ -1,6 +1,6 @@
 // Settings: overview tiles at the top, the selected category's controls below (design B4).
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { Slider } from '../components/ui';
@@ -10,6 +10,9 @@ import { useSyncStatus } from '../lib/account/sync';
 import { useSpotifyAuth } from '../lib/spotify/auth';
 import { hasLastfmKey } from '../lib/enrich';
 import { hasApiKey } from '../lib/youtube/match';
+import { useDesign } from '../designs/DesignHost';
+import { DESIGNS, designById, GALE_SPEED } from '../designs/registry';
+import type { WindQuality } from '../designs/types';
 import type { AccentName, FlowMode, Settings, Source } from '../types';
 
 type SectionId = 'account' | 'playback' | 'smartflow' | 'stats' | 'appearance' | 'testers' | 'data';
@@ -316,7 +319,130 @@ function StatsSection({ s, set }: { s: Settings; set: (p: Partial<Settings>) => 
   );
 }
 
+const QUALITIES: { id: WindQuality; name: string }[] = [
+  { id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' },
+];
+
+/** Arrow-key roving focus for a radiogroup of buttons; applies the item as it moves. */
+function rovingKey(e: React.KeyboardEvent, i: number, n: number, pick: (next: number) => void) {
+  let next = -1;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % n;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (i - 1 + n) % n;
+  if (e.key === 'Home') next = 0;
+  if (e.key === 'End') next = n - 1;
+  if (next >= 0) {
+    e.preventDefault();
+    pick(next);
+    (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+  }
+}
+
+function DesignPicker() {
+  const designId = useDesign((d) => d.id);
+  const pick = (id: string) => useDesign.getState().set(id);
+  return (
+    <div style={{ padding: '18px 0', borderBottom: '1px solid var(--hairline)' }}>
+      <div style={{ marginBottom: 14 }}>
+        <div id="design-label" style={{ fontWeight: 600 }}>Design</div>
+        <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Changes apply straight away, so you can try each one and switch back.</div>
+      </div>
+      <div role="radiogroup" aria-labelledby="design-label" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
+        {DESIGNS.map((d, i) => {
+          const on = d.id === designId;
+          return (
+            <button key={d.id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
+              onClick={() => pick(d.id)} onKeyDown={(e) => rovingKey(e, i, DESIGNS.length, (n) => pick(DESIGNS[n].id))}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minHeight: 72, padding: '12px 14px', borderRadius: 14, cursor: 'pointer', textAlign: 'left',
+                border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'var(--accent-soft)' : 'transparent', color: 'var(--text)' }}>
+              <span className="row" style={{ gap: 8, width: '100%', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 14, fontWeight: on ? 700 : 600 }}>{d.name}</span>
+                {on && <span className="faint" style={{ fontSize: 11 }}>current</span>}
+              </span>
+              <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>{d.tagline}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function WindQualityRow() {
+  const quality = useDesign((d) => d.quality);
+  const pick = (q: WindQuality) => useDesign.getState().setQuality(q);
+  return (
+    <Row label="Wind quality" help="Lower this if pages feel laggy; Off hides the 3D background.">
+      <div role="radiogroup" aria-label="Wind quality" className="row" style={{ gap: 4, padding: 4, border: '1px solid var(--border)', borderRadius: 999 }}>
+        {QUALITIES.map((q, i) => {
+          const on = quality === q.id;
+          return (
+            <button key={q.id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
+              onClick={() => pick(q.id)} onKeyDown={(e) => rovingKey(e, i, QUALITIES.length, (n) => pick(QUALITIES[n].id))}
+              style={{ minHeight: 34, padding: '0 14px', border: 'none', borderRadius: 999, cursor: 'pointer', fontSize: 13, fontWeight: on ? 600 : 400,
+                background: on ? 'var(--accent)' : 'transparent', color: on ? 'var(--accent-text)' : 'var(--text)' }}>
+              {q.name}
+            </button>
+          );
+        })}
+      </div>
+    </Row>
+  );
+}
+
+/** Word for a Gale transition length. */
+function speedWord(ms: number): string {
+  return ms <= 550 ? 'Snappy' : ms <= 900 ? 'Balanced' : 'Dramatic';
+}
+
+function TransitionSpeedRow() {
+  const speed = useDesign((d) => d.speedMs);
+  const setSpeed = (ms: number) => useDesign.getState().setSpeed(ms);
+  const navigate = useNavigate();
+  const loc = useLocation();
+  const atDefault = speed === GALE_SPEED.default;
+  // Blow this page away to Home, then (after the transition has played) blow Home away and come back.
+  const preview = () => {
+    const back = loc.pathname + loc.search;
+    navigate('/');
+    // Only come back if the user is still on Home (they may have clicked elsewhere meanwhile).
+    window.setTimeout(() => { if (window.location.pathname === '/') navigate(back); }, speed + 450);
+  };
+  return (
+    <Row label="Page transition speed" htmlFor="set-gale-speed" help="How long the wind takes to blow one page away and the next one in.">
+      <Slider id="set-gale-speed" min={GALE_SPEED.min} max={GALE_SPEED.max} step={GALE_SPEED.step} value={speed} onChange={setSpeed}
+        aria-valuetext={`${speed} milliseconds, ${speedWord(speed)}`} style={{ width: 160 }} />
+      <span style={{ minWidth: 118, fontVariantNumeric: 'tabular-nums', fontSize: 13 }}>
+        <strong>{speed}ms</strong> <span className="muted">· {speedWord(speed)}</span>
+      </span>
+      <button type="button" className="pill sm" onClick={() => setSpeed(GALE_SPEED.default)} disabled={atDefault}
+        title={`Back to ${GALE_SPEED.default}ms`}>Reset</button>
+      <button type="button" className="pill sm" onClick={preview} title="Go to Home and back to feel the speed">Preview</button>
+    </Row>
+  );
+}
+
 function AppearanceSection({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void }) {
+  const designId = useDesign((d) => d.id);
+  const classic = designId === 'classic';
+  const gale = designById(designId).theme === 'gale';
+  return (
+    <div>
+      <DesignPicker />
+      {gale && <TransitionSpeedRow />}
+      {!classic && <WindQualityRow />}
+      {classic
+        ? <AccentPicker s={s} set={set} />
+        : (
+          <div style={{ padding: '18px 0', borderBottom: '1px solid var(--hairline)' }}>
+            <div style={{ fontWeight: 600 }}>Accent colour</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Accent colours apply to the Classic design.</div>
+          </div>
+        )}
+    </div>
+  );
+}
+
+function AccentPicker({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void }) {
   const current = ACCENTS.find((a) => a.id === s.accent) ?? ACCENTS[0];
   const [pendingId, setPendingId] = useState<AccentName>(s.accent);
   useEffect(() => { setPendingId(s.accent); }, [s.accent]);
@@ -408,7 +534,7 @@ function DataSection({ set }: { set: (p: Partial<Settings>) => void }) {
   const clearImportedHistory = useDrift((s) => s.clearImportedHistory);
   const clearEverything = useDrift((s) => s.clearEverything);
   const plays = useDrift((s) => s.plays.length);
-  const localWithFeatures = Object.values(tracks).filter((t) => t.sources.includes('local') && t.features);
+  const localWithFeatures = useMemo(() => Object.values(tracks).filter((t) => t.sources.includes('local') && t.features), [tracks]);
   return (
     <div>
       <Row label="Clear local file analysis" help={`Drift will re-analyse tempo and energy next time. ${localWithFeatures.length} local songs analysed.`}>
@@ -442,12 +568,15 @@ export default function SettingsPage() {
   const section: SectionId = raw && ids.includes(raw) ? raw : 'smartflow';
 
   const accentName = ACCENTS.find((a) => a.id === settings.accent)?.name ?? 'Soft Blue';
+  const designId = useDesign((d) => d.id);
+  const designName = designById(designId).name;
+  const galeSpeed = useDesign((d) => d.speedMs);
   const tiles: { id: SectionId; icon: string; title: string; summary: string }[] = [
     { id: 'account', icon: 'home', title: 'Account', summary: settings.displayName || 'Profile and connected accounts' },
     { id: 'playback', icon: 'play', title: 'Playback', summary: `${settings.sourceOrder.map((s) => SOURCE_NAME[s].split(' ')[0]).join(' → ')} · crossfade ${settings.crossfadeSec}s${settings.normalise ? ` · ${NORMALISE_LEVELS.find((l) => l.id === (settings.normaliseLevel ?? 'normal'))?.name.toLowerCase()} level` : ''}` },
     { id: 'smartflow', icon: 'similar', title: 'Smart Flow', summary: `${settings.autoFollow ? 'On' : 'Off'} · ${MODE_NAME[settings.flowMode]}` },
     { id: 'stats', icon: 'stats', title: 'Stats', summary: `Plays count after ${settings.countPlayAfterSec}s · device time zone` },
-    { id: 'appearance', icon: 'settings', title: 'Appearance', summary: `Accent: ${accentName}` },
+    { id: 'appearance', icon: 'settings', title: 'Appearance', summary: designId === 'classic' ? `${designName} · accent: ${accentName}` : designById(designId).theme === 'gale' ? `${designName} · ${galeSpeed}ms` : designName },
     { id: 'testers', icon: 'plus', title: 'Testers', summary: 'How to add testers' },
     { id: 'data', icon: 'import', title: 'Data', summary: `${plays.toLocaleString()} plays stored in this browser` },
   ];

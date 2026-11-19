@@ -1,0 +1,577 @@
+
+/* =====================================================================
+   CIRRUS: frosted glass layers floating in a drifting twilight sky.
+   Every rule is scoped under html[data-design="cirrus"].
+   ===================================================================== */
+
+/* ---------- tokens (beats [data-theme][data-accent] specificity) ---------- */
+html[data-design="cirrus"][data-theme],
+html[data-design="cirrus"] {
+  --bg: #07121c;
+  --bg-raised: rgba(13, 32, 47, 0.94);
+  --surface: rgba(205, 238, 255, 0.10);
+  --hairline: rgba(205, 238, 255, 0.09);
+  --border: rgba(205, 238, 255, 0.18);
+  --track: rgba(205, 238, 255, 0.20);
+  --border-strong: rgba(205, 238, 255, 0.34);
+  --text: #f6fbff;
+  --text-muted: #bcd6e4;
+  --text-faint: #8fb2c4;
+  --accent: #8fdbe3;
+  --accent-text: #05202a;
+  --accent-soft: rgba(143, 219, 227, 0.15);
+  --danger: #ffab98;
+  --radius-art: 26px;
+  --radius-card: 20px;
+  --radius-thumb: 12px;
+  --font-body: "Outfit", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "Syne", "Outfit", system-ui, sans-serif;
+  --cirrus-sky: #cdeeff;
+  --cirrus-teal: #8fdbe3;
+  --cirrus-glass: linear-gradient(160deg, rgba(30, 64, 86, 0.58) 0%, rgba(9, 24, 37, 0.66) 100%);
+  --cirrus-glass-strong: linear-gradient(160deg, rgba(24, 54, 74, 0.80) 0%, rgba(8, 22, 34, 0.86) 100%);
+  --cirrus-edge: rgba(205, 238, 255, 0.20);
+  --cirrus-edge-hi: rgba(205, 238, 255, 0.42);
+  --cirrus-blur: blur(22px) saturate(150%);
+  --cirrus-shadow: 0 18px 48px -18px rgba(2, 8, 14, 0.75), 0 2px 0 0 rgba(205, 238, 255, 0.05) inset;
+  color-scheme: dark;
+}
+
+html[data-design="cirrus"] body {
+  background: #07121c;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+
+html[data-design="cirrus"] h1,
+html[data-design="cirrus"] h2,
+html[data-design="cirrus"] h3,
+html[data-design="cirrus"] .head {
+  font-family: var(--font-head);
+  letter-spacing: 0.01em;
+}
+html[data-design="cirrus"] h1 { font-weight: 500; letter-spacing: 0.015em; text-shadow: 0 2px 24px rgba(4, 14, 22, 0.6); }
+html[data-design="cirrus"] h2 { font-weight: 600; letter-spacing: 0.04em; }
+html[data-design="cirrus"] .eyebrow { color: var(--cirrus-sky); letter-spacing: 0.24em; font-weight: 500; opacity: 0.85; }
+html[data-design="cirrus"] .link { color: var(--cirrus-sky); }
+html[data-design="cirrus"] ::selection { background: rgba(143, 219, 227, 0.35); color: #fff; }
+
+/* ---------- shell: floating layers with gaps of sky between them ---------- */
+html[data-design="cirrus"] .drift-shell {
+  padding: 12px;
+  gap: 12px;
+  background: transparent;
+}
+html[data-design="cirrus"] .drift-shell > div:first-child { gap: 12px; }
+
+html[data-design="cirrus"] .drift-sidebar,
+html[data-design="cirrus"] .drift-panel,
+html[data-design="cirrus"] .drift-player {
+  background: var(--cirrus-glass) !important;
+  -webkit-backdrop-filter: var(--cirrus-blur);
+  backdrop-filter: var(--cirrus-blur);
+  border: 1px solid var(--cirrus-edge) !important;
+  border-radius: 24px;
+  box-shadow: var(--cirrus-shadow);
+  position: relative;
+}
+html[data-design="cirrus"] .drift-sidebar::before,
+html[data-design="cirrus"] .drift-panel::before,
+html[data-design="cirrus"] .drift-player::before {
+  /* thin luminous top edge */
+  content: ""; position: absolute; left: 18px; right: 18px; top: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(205, 238, 255, 0.7), transparent);
+}
+
+html[data-design="cirrus"] .drift-main {
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(7, 18, 28, 0.18), rgba(7, 18, 28, 0.34));
+  scroll-behavior: smooth;
+}
+
+/* ---------- sidebar / main menu ---------- */
+html[data-design="cirrus"] .drift-brand .head {
+  font-weight: 600 !important;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  font-size: 15px !important;
+  color: var(--cirrus-sky);
+}
+
+html[data-design="cirrus"] .drift-sidebar a {
+  position: relative;
+  transition: color 0.25s ease, transform 0.35s cubic-bezier(.2, .8, .2, 1), background 0.25s ease, text-shadow 0.25s ease;
+}
+/* expanded menu: P3-style lean + gentle staircase */
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link {
+  transform: skewX(-9deg);
+  font-family: var(--font-head);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 12.5px !important;
+  padding: 12px 6px !important;
+  color: var(--text-muted) !important;
+}
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link:nth-child(3) { margin-left: 4px; }
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link:nth-child(4) { margin-left: 8px; }
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link:nth-child(5) { margin-left: 12px; }
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link:nth-child(6) { margin-left: 16px; }
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link:nth-child(7) { margin-left: 20px; }
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link:hover {
+  transform: skewX(-9deg) translateX(6px);
+  color: var(--text) !important;
+}
+html[data-design="cirrus"] .drift-sidebar .drift-nav-link.active {
+  color: #ffffff !important;
+  text-shadow: 0 0 18px rgba(143, 219, 227, 0.55);
+  font-weight: 600 !important;
+}
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link.active {
+  transform: skewX(-9deg) translateX(10px);
+}
+/* wind-swept streak under the active item */
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link::after {
+  content: ""; position: absolute; left: -10px; right: -18px; bottom: 5px; height: 2px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(143, 219, 227, 0.0) 6%, var(--cirrus-teal) 38%, #ffffff 62%, rgba(205, 238, 255, 0) 100%);
+  transform: scaleX(0); transform-origin: left center; opacity: 0;
+  transition: transform 0.55s cubic-bezier(.2, .8, .2, 1), opacity 0.3s ease;
+}
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link.active::after {
+  transform: scaleX(1); opacity: 1;
+  animation: cirrus-streak 0.7s cubic-bezier(.2, .8, .2, 1) both, cirrus-gust 4.5s ease-in-out 0.7s infinite;
+  box-shadow: 0 0 12px rgba(143, 219, 227, 0.6);
+}
+html[data-design="cirrus"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-nav-link.active::before {
+  /* a second, thinner trailing gust */
+  content: ""; position: absolute; left: 30%; right: -30px; bottom: 1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(205, 238, 255, 0.75), transparent);
+  animation: cirrus-streak 0.9s 0.12s cubic-bezier(.2, .8, .2, 1) both, cirrus-gust 5.5s ease-in-out 1s infinite reverse;
+  transform-origin: left center;
+}
+/* collapsed (icon) menu */
+html[data-design="cirrus"] .drift-sidebar[style*="sidebar-w-collapsed"] a { border-radius: 14px !important; transform: skewX(-8deg); }
+html[data-design="cirrus"] .drift-sidebar[style*="sidebar-w-collapsed"] a > * { transform: skewX(8deg); }
+html[data-design="cirrus"] .drift-sidebar[style*="sidebar-w-collapsed"] .drift-nav-link.active {
+  background: linear-gradient(120deg, rgba(143, 219, 227, 0.28), rgba(205, 238, 255, 0.06)) !important;
+  box-shadow: 0 0 0 1px rgba(205, 238, 255, 0.35) inset, 0 0 18px rgba(143, 219, 227, 0.25);
+}
+/* account/settings links */
+html[data-design="cirrus"] .drift-sidebar a:not(.drift-nav-link) { color: var(--text-faint) !important; }
+html[data-design="cirrus"] .drift-sidebar a:not(.drift-nav-link):hover,
+html[data-design="cirrus"] .drift-sidebar a:not(.drift-nav-link).active { color: var(--text) !important; }
+
+/* ---------- buttons, pills, inputs ---------- */
+html[data-design="cirrus"] .pill {
+  background: rgba(205, 238, 255, 0.06);
+  border-color: var(--cirrus-edge);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+html[data-design="cirrus"] .pill:hover { border-color: var(--cirrus-edge-hi); background: rgba(205, 238, 255, 0.12); }
+html[data-design="cirrus"] .pill.primary {
+  background: linear-gradient(120deg, #cdeeff 0%, #8fdbe3 100%);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #05202a;
+  font-weight: 600;
+  box-shadow: 0 6px 22px -6px rgba(143, 219, 227, 0.65);
+}
+html[data-design="cirrus"] .pill.active {
+  background: rgba(143, 219, 227, 0.18);
+  border-color: rgba(143, 219, 227, 0.7);
+  color: #e9fbff;
+  box-shadow: 0 0 16px -4px rgba(143, 219, 227, 0.6);
+}
+html[data-design="cirrus"] .icon-btn:hover { background: rgba(205, 238, 255, 0.10); }
+html[data-design="cirrus"] .icon-btn.outline { border-color: var(--cirrus-edge); background: rgba(205, 238, 255, 0.04); }
+html[data-design="cirrus"] .icon-btn.on { color: var(--cirrus-teal); background: rgba(143, 219, 227, 0.14); }
+/* accent-filled round play buttons (inline background: var(--accent)) */
+html[data-design="cirrus"] .icon-btn[style*="var(--accent)"] {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #cdeeff 38%, #8fdbe3 100%) !important;
+  color: #05202a !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5) inset, 0 6px 26px -4px rgba(143, 219, 227, 0.7);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+html[data-design="cirrus"] .icon-btn[style*="var(--accent)"]:hover:not(:disabled) {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7) inset, 0 8px 34px -2px rgba(143, 219, 227, 0.85);
+}
+html[data-design="cirrus"] .input {
+  background: rgba(10, 28, 42, 0.45);
+  border-color: var(--cirrus-edge);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+html[data-design="cirrus"] .input:focus { outline: none; border-color: rgba(143, 219, 227, 0.75); box-shadow: 0 0 0 4px rgba(143, 219, 227, 0.14); }
+html[data-design="cirrus"] select { background-color: rgba(10, 28, 42, 0.8) !important; }
+html[data-design="cirrus"] option { background: #0d2030; color: #f6fbff; }
+
+/* sliders: luminous thread */
+html[data-design="cirrus"] input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, #8fdbe3 0, #cdeeff var(--fill), rgba(205, 238, 255, 0.18) var(--fill), rgba(205, 238, 255, 0.18) 100%);
+}
+html[data-design="cirrus"] input[type="range"]::-moz-range-progress { background: linear-gradient(90deg, #8fdbe3, #cdeeff); }
+html[data-design="cirrus"] input[type="range"]::-webkit-slider-thumb { background: #ffffff; border-color: #cdeeff; box-shadow: 0 0 10px rgba(205, 238, 255, 0.8); }
+html[data-design="cirrus"] input[type="range"]::-moz-range-thumb { background: #ffffff; border-color: #cdeeff; box-shadow: 0 0 10px rgba(205, 238, 255, 0.8); }
+
+/* popovers / dialogs: dense glass so text stays crisp */
+html[data-design="cirrus"] [role="menu"],
+html[data-design="cirrus"] [role="listbox"],
+html[data-design="cirrus"] [role="dialog"] {
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  border-color: var(--cirrus-edge) !important;
+}
+
+/* ---------- generic page layering ---------- */
+html[data-design="cirrus"] .page { padding: 40px 44px 56px; }
+html[data-design="cirrus"] .section {
+  background: var(--cirrus-glass);
+  -webkit-backdrop-filter: var(--cirrus-blur);
+  backdrop-filter: var(--cirrus-blur);
+  border: 1px solid var(--cirrus-edge);
+  border-bottom: 1px solid var(--cirrus-edge);
+  border-radius: var(--radius-card);
+  box-shadow: var(--cirrus-shadow);
+  padding: 24px 26px;
+  margin-top: 18px;
+  position: relative;
+  animation: cirrus-rise 0.8s cubic-bezier(.2, .8, .2, 1) both;
+}
+/* glass cards create stacking contexts; lift the one holding an open popover above its neighbours */
+html[data-design="cirrus"] .section:focus-within,
+html[data-design="cirrus"] .section:has([aria-expanded="true"]) { z-index: 6; }
+html[data-design="cirrus"] .section:last-child { border-bottom: 1px solid var(--cirrus-edge); }
+html[data-design="cirrus"] .section:nth-of-type(2) { animation-delay: 0.06s; }
+html[data-design="cirrus"] .section:nth-of-type(3) { animation-delay: 0.12s; }
+html[data-design="cirrus"] .section:nth-of-type(4) { animation-delay: 0.18s; }
+html[data-design="cirrus"] .section:nth-of-type(n+5) { animation-delay: 0.24s; }
+html[data-design="cirrus"] .section-head h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--cirrus-sky); }
+html[data-design="cirrus"] .list-row { border-bottom-color: var(--hairline); }
+
+/* headers are "blown in" sideways by the wind */
+html[data-design="cirrus"] .page > :first-child,
+html[data-design="cirrus"] .page > h1:first-child {
+  animation: cirrus-blow 1s cubic-bezier(.16, .84, .26, 1) both;
+}
+
+/* queue rows: translucent strips */
+html[data-design="cirrus"] .queue-row {
+  background: rgba(205, 238, 255, 0.045) !important;
+  border: 1px solid rgba(205, 238, 255, 0.08) !important;
+  border-radius: 14px !important;
+  margin-bottom: 6px !important;
+  transition: background 0.2s ease, transform 0.25s ease, border-color 0.2s ease;
+}
+html[data-design="cirrus"] .queue-row:hover,
+html[data-design="cirrus"] .queue-row:focus-visible {
+  background: rgba(143, 219, 227, 0.14) !important;
+  border-color: rgba(143, 219, 227, 0.4) !important;
+  transform: translateX(4px);
+}
+
+/* ---------- player bar ---------- */
+html[data-design="cirrus"] .drift-player { min-height: 78px; }
+html[data-design="cirrus"] .drift-player > div:first-child { border-right: 1px solid var(--hairline) !important; }
+
+/* ---------- right Now Playing panel ---------- */
+html[data-design="cirrus"] .drift-panel h2 {
+  font-size: 12px !important; text-transform: uppercase; letter-spacing: 0.22em; color: var(--cirrus-sky);
+}
+html[data-design="cirrus"] .drift-panel[style*="position: fixed"] {
+  top: 12px !important; right: 12px !important; bottom: 102px !important;
+  background: var(--cirrus-glass-strong) !important;
+  box-shadow: -20px 0 60px -10px rgba(2, 8, 14, 0.7) !important;
+}
+/* cover floats as a glass card */
+html[data-design="cirrus"] .drift-panel > div[aria-hidden],
+html[data-design="cirrus"] .drift-panel > div[style*="aspect-ratio"] {
+  box-shadow: 0 0 0 1px rgba(205, 238, 255, 0.28), 0 18px 40px -14px rgba(0, 0, 0, 0.7), 0 0 50px -10px rgba(143, 219, 227, 0.45);
+  animation: cirrus-float 9s ease-in-out infinite;
+  flex: none;
+}
+html[data-design="cirrus"] .drift-panel .head { font-weight: 600 !important; }
+html[data-design="cirrus"] .drift-panel > div[style*="border-bottom"] { border-bottom-color: var(--hairline) !important; }
+html[data-design="cirrus"] .drift-panel [aria-live] > div:nth-child(2) {
+  text-shadow: 0 0 18px rgba(205, 238, 255, 0.45);
+  animation: cirrus-lyric-up 0.7s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+/* ---------- Home ---------- */
+html[data-design="cirrus"] .drift-home > .row:first-child {
+  border-bottom: none !important;
+  padding: 36px 0 18px !important;
+  align-items: flex-end !important;
+}
+html[data-design="cirrus"] .drift-home > .row:first-child h1 {
+  font-size: clamp(38px, 5vw, 64px);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  background: linear-gradient(100deg, #ffffff 0%, #e4f6ff 45%, #a9e6ee 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 30px rgba(4, 14, 22, 0.55));
+  text-shadow: none;
+  padding-bottom: 4px;
+}
+html[data-design="cirrus"] .drift-home > .row:first-child .eyebrow { margin-left: 2px; }
+html[data-design="cirrus"] .drift-home form[role="search"] .input { min-height: 48px; padding-left: 22px; }
+
+/* go-to rows become soft glass strips */
+html[data-design="cirrus"] .drift-home section[aria-label="Your go-tos"] .row,
+html[data-design="cirrus"] .drift-home section[aria-label="Recently played"] button {
+  padding: 8px 10px !important;
+  border-radius: 18px;
+  background: rgba(205, 238, 255, 0.04) !important;
+  border: 1px solid rgba(205, 238, 255, 0.07) !important;
+  transition: background 0.25s ease, transform 0.3s cubic-bezier(.2, .8, .2, 1), border-color 0.25s ease;
+}
+html[data-design="cirrus"] .drift-home section[aria-label="Your go-tos"] .row:hover,
+html[data-design="cirrus"] .drift-home section[aria-label="Recently played"] button:hover {
+  background: rgba(143, 219, 227, 0.10) !important;
+  border-color: rgba(143, 219, 227, 0.3) !important;
+  transform: translateY(-2px);
+}
+/* playlist cards lift on hover like paper on an updraft */
+html[data-design="cirrus"] .drift-home section[aria-label="Jump into a playlist"] > div:last-child > button,
+html[data-design="cirrus"] .drift-home section[aria-label="Jump into a playlist"] > div:last-child > a {
+  padding: 10px !important;
+  border-radius: 22px !important;
+  background: linear-gradient(170deg, rgba(205, 238, 255, 0.10), rgba(205, 238, 255, 0.02)) !important;
+  border: 1px solid rgba(205, 238, 255, 0.14) !important;
+  box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+  transition: transform 0.45s cubic-bezier(.2, .8, .2, 1), box-shadow 0.45s ease, border-color 0.3s ease;
+}
+html[data-design="cirrus"] .drift-home section[aria-label="Jump into a playlist"] > div:last-child > button:hover,
+html[data-design="cirrus"] .drift-home section[aria-label="Jump into a playlist"] > div:last-child > a:hover {
+  transform: translateY(-8px) rotate(-0.6deg);
+  border-color: rgba(205, 238, 255, 0.4) !important;
+  box-shadow: 0 26px 40px -20px rgba(0, 0, 0, 0.8), 0 0 36px -10px rgba(143, 219, 227, 0.45);
+}
+html[data-design="cirrus"] .drift-home section[aria-label="Jump into a playlist"] > div:last-child > a { aspect-ratio: auto !important; min-height: 140px; }
+html[data-design="cirrus"] .drift-home .grid-tiles > div > div:first-child { transition: transform 0.45s cubic-bezier(.2, .8, .2, 1); }
+html[data-design="cirrus"] .drift-home .grid-tiles > div:hover > div:first-child { transform: translateY(-6px); }
+html[data-design="cirrus"] .drift-home section[aria-label="Your week"] .head {
+  font-size: 26px !important; font-weight: 500; color: #ffffff;
+}
+html[data-design="cirrus"] .drift-home section[aria-label="Your week"] [style*="border-left"] {
+  border-left: 1px solid rgba(143, 219, 227, 0.45) !important;
+}
+
+/* ---------- Stats ---------- */
+html[data-design="cirrus"] .drift-stats > div:first-child h1 { font-size: 40px; font-weight: 500; }
+html[data-design="cirrus"] .drift-stats [role="tablist"] {
+  background: rgba(10, 28, 42, 0.45);
+  border-color: var(--cirrus-edge) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+html[data-design="cirrus"] .drift-stats [role="tablist"] .pill { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-design="cirrus"] .drift-stats [role="tablist"] .pill.primary { background: linear-gradient(120deg, #cdeeff, #8fdbe3); }
+html[data-design="cirrus"] .drift-stats [role="status"] {
+  background: var(--cirrus-glass);
+  border-color: var(--cirrus-edge) !important;
+  -webkit-backdrop-filter: var(--cirrus-blur);
+  backdrop-filter: var(--cirrus-blur);
+}
+html[data-design="cirrus"] .drift-stats section[aria-label="Summary"] .head[style*="font-size: 64px"] {
+  font-size: clamp(56px, 7vw, 92px) !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em;
+  background: linear-gradient(110deg, #ffffff 0%, #cdeeff 40%, #8fdbe3 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 30px rgba(143, 219, 227, 0.35));
+}
+html[data-design="cirrus"] .drift-stats section[aria-label="Summary"] [style*="border-left"] {
+  border-left: 1px solid rgba(143, 219, 227, 0.4) !important;
+}
+html[data-design="cirrus"] .drift-stats section[aria-label="Summary"] [style*="border-left"] .head { font-weight: 500 !important; font-size: 28px !important; }
+html[data-design="cirrus"] .drift-stats section[aria-label="Genre mix"] [role="img"] {
+  height: 10px !important;
+  box-shadow: 0 0 20px -4px rgba(143, 219, 227, 0.5);
+}
+html[data-design="cirrus"] .drift-stats section[aria-label="Genre mix"] [role="img"] > div {
+  background: linear-gradient(90deg, #8fdbe3, #cdeeff) !important;
+}
+html[data-design="cirrus"] .drift-stats .section [style*="aspect-ratio"] {
+  transition: transform 0.4s cubic-bezier(.2, .8, .2, 1), box-shadow 0.4s ease;
+}
+html[data-design="cirrus"] .drift-stats .section button:hover [style*="aspect-ratio"] {
+  transform: translateY(-5px);
+  box-shadow: 0 16px 30px -16px rgba(0, 0, 0, 0.8), 0 0 24px -8px rgba(143, 219, 227, 0.5);
+}
+html[data-design="cirrus"] .recent-card {
+  background: rgba(205, 238, 255, 0.05);
+  border: 1px solid rgba(205, 238, 255, 0.10);
+}
+html[data-design="cirrus"] button.recent-card:hover { background: rgba(143, 219, 227, 0.12); border-color: rgba(143, 219, 227, 0.35); transform: translateY(-3px); }
+html[data-design="cirrus"] .recent-chip { background: rgba(205, 238, 255, 0.08); }
+html[data-design="cirrus"] .recent-chip.accent { background: rgba(143, 219, 227, 0.2); color: #e6fbff; }
+html[data-design="cirrus"] .recent-play { background: linear-gradient(135deg, #ffffff, #8fdbe3); color: #05202a; }
+/* the last two non-.section blocks (heatmap + habits) become glass cards */
+html[data-design="cirrus"] .drift-stats section[aria-label="When you listen"],
+html[data-design="cirrus"] .drift-stats section[aria-label="Habits"] {
+  background: var(--cirrus-glass);
+  -webkit-backdrop-filter: var(--cirrus-blur);
+  backdrop-filter: var(--cirrus-blur);
+  border: 1px solid var(--cirrus-edge);
+  border-radius: var(--radius-card);
+  box-shadow: var(--cirrus-shadow);
+  padding: 24px 26px;
+}
+html[data-design="cirrus"] .drift-stats section[aria-label="When you listen"] [title] {
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #cdeeff, #8fdbe3) !important;
+}
+html[data-design="cirrus"] .drift-stats section[aria-label="Habits"] > div[style*="border-bottom"] { border-bottom-color: var(--hairline) !important; }
+html[data-design="cirrus"] .drift-stats section[aria-label="Habits"] .head { font-weight: 500 !important; color: #ffffff; }
+
+/* ---------- full-screen Now Playing (/now-playing) ---------- */
+html[data-design="cirrus"] .drift-nowplaying {
+  background: radial-gradient(ellipse at 50% 120%, rgba(7, 18, 28, 0.55), rgba(7, 18, 28, 0) 60%) !important;
+}
+html[data-design="cirrus"] .drift-nowplaying > .row:first-child {
+  animation: cirrus-blow 1s cubic-bezier(.16, .84, .26, 1) both;
+}
+html[data-design="cirrus"] .drift-nowplaying > .row:first-child .head {
+  letter-spacing: 0.28em; text-transform: uppercase; font-weight: 600 !important; color: var(--cirrus-sky);
+}
+/* cover: a floating glass card with a soft halo */
+html[data-design="cirrus"] .drift-nowplaying div[style*="max-width: 460px"] {
+  padding: 14px;
+  border-radius: 40px;
+  background: linear-gradient(160deg, rgba(205, 238, 255, 0.18), rgba(205, 238, 255, 0.04));
+  border: 1px solid rgba(205, 238, 255, 0.3);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.8), 0 0 90px -20px rgba(143, 219, 227, 0.55);
+  animation: cirrus-float 10s ease-in-out infinite;
+}
+html[data-design="cirrus"] .drift-nowplaying div[style*="max-width: 460px"] > div { border-radius: 28px !important; }
+html[data-design="cirrus"] .drift-nowplaying h1 {
+  font-weight: 500; letter-spacing: 0.02em;
+  animation: cirrus-blow 1.1s 0.1s cubic-bezier(.16, .84, .26, 1) both;
+}
+/* side view (tabs + panel) as a tall glass sheet */
+html[data-design="cirrus"] .drift-nowplaying div[style*="flex: 0 1 420px"] {
+  padding: 22px 24px;
+  border-radius: 28px;
+  background: var(--cirrus-glass);
+  border: 1px solid var(--cirrus-edge);
+  -webkit-backdrop-filter: var(--cirrus-blur);
+  backdrop-filter: var(--cirrus-blur);
+  box-shadow: var(--cirrus-shadow);
+  animation: cirrus-rise 0.9s 0.15s cubic-bezier(.2, .8, .2, 1) both;
+}
+/* lyrics drift upward */
+html[data-design="cirrus"] .drift-nowplaying [role="list"] button {
+  transition: font-size 0.4s ease, color 0.4s ease, opacity 0.6s ease, filter 0.6s ease, transform 0.6s ease !important;
+  font-weight: 500 !important;
+}
+html[data-design="cirrus"] .drift-nowplaying [role="list"] button[aria-current="true"] {
+  color: #ffffff !important;
+  text-shadow: 0 0 24px rgba(205, 238, 255, 0.55);
+  animation: cirrus-lyric-up 0.9s cubic-bezier(.2, .8, .2, 1) both;
+}
+html[data-design="cirrus"] .drift-nowplaying [role="list"] button:not([aria-current]) { opacity: 0.78; }
+html[data-design="cirrus"] .drift-nowplaying [role="list"] button:not([aria-current]):hover { opacity: 1; color: var(--cirrus-sky) !important; }
+/* bottom transport floats on a glass strip */
+html[data-design="cirrus"] .drift-nowplaying > div:last-child:not(:first-child) {
+  align-self: center;
+  width: min(820px, 100%);
+  padding: 16px 28px 18px;
+  border-radius: 30px;
+  background: var(--cirrus-glass);
+  border: 1px solid var(--cirrus-edge);
+  -webkit-backdrop-filter: var(--cirrus-blur);
+  backdrop-filter: var(--cirrus-blur);
+  box-shadow: var(--cirrus-shadow);
+}
+html[data-design="cirrus"] .drift-nowplaying div[style*="border: 1px dashed"] {
+  border-color: rgba(205, 238, 255, 0.35) !important;
+  background: rgba(205, 238, 255, 0.04);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* ---------- overlay: faint wind strokes ---------- */
+html[data-design="cirrus"] .cirrus-wind {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0.22;
+  mix-blend-mode: screen;
+}
+html[data-design="cirrus"] .cirrus-wind-line {
+  fill: none;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-dasharray: 220 1900;
+  stroke-dashoffset: 2120;
+  animation: cirrus-wind-sweep 14s linear infinite;
+  vector-effect: non-scaling-stroke;
+}
+html[data-design="cirrus"] .cirrus-wind-line.l1 { animation-duration: 19s; animation-delay: -6s; stroke-dasharray: 160 2000; }
+html[data-design="cirrus"] .cirrus-wind-line.l2 { animation-duration: 16s; animation-delay: -11s; }
+html[data-design="cirrus"] .cirrus-wind-line.l3 { animation-duration: 22s; animation-delay: -3s; stroke-dasharray: 300 1900; }
+html[data-design="cirrus"] .cirrus-wind-line.l4 { animation-duration: 26s; animation-delay: -15s; stroke-width: 0.8; }
+html[data-design="cirrus"][data-route="/now-playing"] .cirrus-wind { opacity: 0.3; }
+
+/* ---------- keyframes ---------- */
+@keyframes cirrus-blow {
+  0% { opacity: 0; transform: translateX(-56px) skewX(-10deg); filter: blur(6px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes cirrus-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cirrus-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-8px) rotate(0.4deg); }
+}
+@keyframes cirrus-streak {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+@keyframes cirrus-gust {
+  0%, 100% { transform: scaleX(1) translateX(0); opacity: 1; }
+  50% { transform: scaleX(0.82) translateX(14px); opacity: 0.7; }
+}
+@keyframes cirrus-lyric-up {
+  from { transform: translateY(14px); opacity: 0.35; filter: blur(2px); }
+  to { transform: none; opacity: 1; filter: none; }
+}
+@keyframes cirrus-wind-sweep {
+  from { stroke-dashoffset: 2120; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-design="cirrus"] *,
+  html[data-design="cirrus"] *::before,
+  html[data-design="cirrus"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  html[data-design="cirrus"] .cirrus-wind { display: none; }
+}
+
+/* ---------- fallback when backdrop-filter is unavailable ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-design="cirrus"] .drift-sidebar,
+  html[data-design="cirrus"] .drift-panel,
+  html[data-design="cirrus"] .drift-player,
+  html[data-design="cirrus"] .section {
+    background: var(--cirrus-glass-strong) !important;
+  }
+}

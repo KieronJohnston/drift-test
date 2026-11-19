@@ -1,0 +1,16 @@
+/* Shell <-> full-screen stage (ScreenTransition). Only active rules during a transition. */
+.st-layer:focus { outline: none; }
+.st-layer.st-old {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 40;
+  will-change: opacity;
+}
+.st-stage.st-animating { overflow-x: clip; }
+/* Let the 3D wind show behind the leaving full-screen page while the shell blows in under it. */
+.st-stage.st-wind > .st-layer.st-old .drift-nowplaying { background: transparent !important; }

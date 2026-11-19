@@ -138,7 +138,7 @@ export default function HomePage() {
   );
 
   return (
-    <div className="page">
+    <div className="page drift-home">
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, paddingBottom: 28, borderBottom: '1px solid var(--hairline)' }}>
         <div>
           <div className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div>

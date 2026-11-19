@@ -86,6 +86,9 @@ input, select, textarea { font: inherit; color: inherit; }
 .page { padding: 40px 48px; min-width: 0; }
 .row { display: flex; align-items: center; gap: 12px; }
 .list-row { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--hairline); min-width: 0; }
+/* Rows in long lists (library sidebar, playlist songs): the browser skips layout and paint for rows that are off screen.
+   Only on rows with nothing that overflows them (no popovers), since this also clips paint to the row. */
+.cv-row { content-visibility: auto; contain-intrinsic-size: auto 56px; }
 .truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 /* Pills / buttons */
@@ -171,3 +174,8 @@ button.recent-card:hover .recent-play, button.recent-card:focus-visible .recent-
 .recent-chip { font-size: 11px; line-height: 1; padding: 5px 8px; border-radius: 999px; background: var(--surface); color: var(--text-muted); white-space: nowrap; }
 button.recent-card:hover .recent-chip { background: var(--bg-raised); }
 .recent-chip.accent { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+
+/* ---- Drift-wind design host (shared by all concepts) ---- */
+.design-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; display: block; }
+.design-overlay { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+html:not([data-design="classic"]) body { background: #07121c; }

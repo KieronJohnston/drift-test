@@ -1,0 +1,84 @@
+/* =====================================================================
+   GALE — gust wipe (page change). Used by src/designs/GustWipe.tsx.
+   Band timing comes from --gw-ms (= the active variant's transition ms).
+   Only transform / opacity are animated.
+   ===================================================================== */
+html[data-design="gale"] .gw-root {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+html[data-design="gale"] .gw-band {
+  position: absolute;
+  top: -12%;
+  height: 124%;
+  left: 0;
+  will-change: transform;
+  transform: translate3d(-200vw, 0, 0);
+}
+html[data-design="gale"] .gw-band > * { position: absolute; display: block; }
+
+/* the occluding slate slab: hides the swap as it passes */
+html[data-design="gale"] .gw-core {
+  top: 0; bottom: 0; left: 14%; width: 68%;
+  background: linear-gradient(90deg, rgba(7, 18, 28, 0) 0%, rgba(7, 18, 28, 0.9) 22%, #07121c 55%, rgba(13, 34, 51, 0.96) 100%);
+}
+/* thin trailing white hairline */
+html[data-design="gale"] .gw-trail {
+  top: 0; bottom: 0; left: 9%; width: 1.4%;
+  background: rgba(255, 255, 255, 0.55);
+}
+/* leading teal slab + crisp white slab with P3 teal offset shadow */
+html[data-design="gale"] .gw-teal {
+  top: 0; bottom: 0; left: 79%; width: 4%;
+  background: #7fd6e0;
+}
+html[data-design="gale"] .gw-white {
+  top: 0; bottom: 0; left: 84%; width: 8%;
+  background: #ffffff;
+  box-shadow: 12px 0 0 #7fd6e0;
+}
+
+/* wind streaks racing ahead of the band, angled up-right like the scene's wind */
+html[data-design="gale"] .gw-streak {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.95) 100%);
+  transform-origin: 0 50%;
+  transform: skewX(10deg) rotate(-14deg) scaleX(0.2);
+  opacity: 0;
+  animation: gw-streak calc(var(--gw-ms, 450ms) * 0.88) cubic-bezier(.3, .6, .3, 1) both;
+  animation-delay: calc(var(--gw-ms, 450ms) * var(--gw-d, 0));
+}
+html[data-design="gale"] .gw-streak.teal {
+  background: linear-gradient(90deg, rgba(127, 214, 224, 0) 0%, rgba(127, 214, 224, 0.95) 100%);
+}
+@keyframes gw-streak {
+  0% { opacity: 0; transform: skewX(10deg) rotate(-14deg) scaleX(0.2); }
+  20% { opacity: 1; }
+  60% { opacity: 0.9; transform: skewX(10deg) rotate(-14deg) scaleX(1); }
+  100% { opacity: 0; transform: skewX(10deg) rotate(-14deg) translate3d(30%, 0, 0) scaleX(0.6); }
+}
+
+/* paper scraps flung up-right off the leading edge */
+html[data-design="gale"] .gw-scrap {
+  background: #ffffff;
+  clip-path: polygon(0 18%, 100% 0, 82% 100%, 8% 84%);
+  opacity: 0;
+  animation: gw-scrap calc(var(--gw-ms, 450ms) * 0.8) cubic-bezier(.2, .7, .4, 1) both;
+  animation-delay: calc(var(--gw-ms, 450ms) * 0.12);
+}
+html[data-design="gale"] .gw-scrap.teal { background: #7fd6e0; clip-path: polygon(10% 0, 100% 30%, 70% 100%, 0 70%); }
+@keyframes gw-scrap {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+  15% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--gw-dx), var(--gw-dy), 0) rotate(var(--gw-r)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-design="gale"] .gw-root { display: none; }
+}
