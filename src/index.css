@@ -87,7 +87,6 @@ input, select, textarea { font: inherit; color: inherit; }
 .row { display: flex; align-items: center; gap: 12px; }
 .list-row { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--hairline); min-width: 0; }
 .truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.big-number { font-family: var(--font-head); font-weight: 700; font-size: 34px; }
 
 /* Pills / buttons */
 .pill {

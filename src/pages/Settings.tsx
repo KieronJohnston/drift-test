@@ -72,7 +72,6 @@ function Toggle({ id, label, help, checked, onChange }: { id: string; label: str
 
 /* ---------- sections ---------- */
 
-const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
 
 function timeAgo(iso: string | null): string {
   if (!iso) return '';
@@ -104,7 +103,6 @@ function ProfileCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => v
   const spotify = useSpotifyAuth();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(s.displayName);
-  const [user, setUser] = useState(s.username);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const signedIn = !!account.session;
@@ -117,16 +115,14 @@ function ProfileCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => v
   const shownName = s.displayName || account.displayName || '';
   const initials = (shownName || account.email || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
-  const startEdit = () => { setName(shownName); setUser(s.username); setError(null); setEditing(true); };
+  const startEdit = () => { setName(shownName); setError(null); setEditing(true); };
   const save = async () => {
     const n = name.trim();
-    const u = user.trim().toLowerCase();
     if (!n) { setError('Add a display name.'); return; }
     if (n.length > 40) { setError('Display name can be up to 40 characters.'); return; }
-    if (u && !USERNAME_RE.test(u)) { setError('Username needs 3–20 characters: lowercase letters, numbers, _ or .'); return; }
     setSaving(true);
     try {
-      set({ displayName: n, username: u });
+      set({ displayName: n });
       if (signedIn) await updateDisplayName(n);
       setEditing(false);
       toast('Profile saved');
@@ -153,7 +149,6 @@ function ProfileCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => v
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="head" style={{ fontSize: 20, fontWeight: 700 }}>{shownName || 'No name yet'}</div>
-          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{s.username ? `@${s.username}` : 'No username'}</div>
         </div>
         {!editing && <button type="button" className="pill sm" onClick={startEdit}><Icon name="edit" size={14} /> Edit profile</button>}
       </div>
@@ -163,12 +158,6 @@ function ProfileCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => v
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }} className="muted">
             Display name
             <input className="input" style={{ borderRadius: 12, color: 'var(--text)' }} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }} className="muted">
-            Username
-            <input className="input" style={{ borderRadius: 12, color: 'var(--text)' }} value={user} maxLength={20} placeholder="e.g. kieron"
-              onChange={(e) => setUser(e.target.value.toLowerCase().replace(/\s+/g, ''))} aria-describedby="username-help" />
-            <span id="username-help" className="faint" style={{ fontSize: 11 }}>3–20 characters: lowercase letters, numbers, _ or .</span>
           </label>
           {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 13 }}>{error}</div>}
           <div className="row" style={{ gap: 8 }}>
@@ -198,7 +187,6 @@ function ConnectedAccounts() {
     { name: 'Spotify', on: spotify.connected, text: spotify.connected ? `Connected as ${spotify.profile?.displayName ?? 'your account'}` : spotify.configured ? 'Not connected' : 'Not set up' },
     { name: 'Last.fm', on: hasLastfmKey(), text: hasLastfmKey() ? 'Genres on' : 'Not set up' },
     { name: 'YouTube', on: hasApiKey(), text: hasApiKey() ? 'Automatic matching on' : 'Paste links only' },
-    { name: 'ListenBrainz', on: false, text: 'Not available yet' },
   ];
   return (
     <div style={{ padding: '16px 0', borderBottom: '1px solid var(--hairline)' }}>
@@ -455,12 +443,12 @@ export default function SettingsPage() {
 
   const accentName = ACCENTS.find((a) => a.id === settings.accent)?.name ?? 'Soft Blue';
   const tiles: { id: SectionId; icon: string; title: string; summary: string }[] = [
-    { id: 'account', icon: 'home', title: 'Account', summary: settings.displayName ? `${settings.displayName}${settings.username ? ` · @${settings.username}` : ''}` : 'Profile and connected accounts' },
+    { id: 'account', icon: 'home', title: 'Account', summary: settings.displayName || 'Profile and connected accounts' },
     { id: 'playback', icon: 'play', title: 'Playback', summary: `${settings.sourceOrder.map((s) => SOURCE_NAME[s].split(' ')[0]).join(' → ')} · crossfade ${settings.crossfadeSec}s${settings.normalise ? ` · ${NORMALISE_LEVELS.find((l) => l.id === (settings.normaliseLevel ?? 'normal'))?.name.toLowerCase()} level` : ''}` },
     { id: 'smartflow', icon: 'similar', title: 'Smart Flow', summary: `${settings.autoFollow ? 'On' : 'Off'} · ${MODE_NAME[settings.flowMode]}` },
     { id: 'stats', icon: 'stats', title: 'Stats', summary: `Plays count after ${settings.countPlayAfterSec}s · device time zone` },
     { id: 'appearance', icon: 'settings', title: 'Appearance', summary: `Accent: ${accentName}` },
-    { id: 'testers', icon: 'plus', title: 'Testers & privacy', summary: 'How to add testers' },
+    { id: 'testers', icon: 'plus', title: 'Testers', summary: 'How to add testers' },
     { id: 'data', icon: 'import', title: 'Data', summary: `${plays.toLocaleString()} plays stored in this browser` },
   ];
   const current = tiles.find((t) => t.id === section)!;

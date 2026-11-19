@@ -5,7 +5,7 @@
 //  - Account data playlists: Playlist*.json (playlists[].name, items[].track.{trackName, artistName, albumName, trackUri})
 // Input can be a .zip of the export or individual .json files.
 import JSZip from 'jszip';
-import type { Play, Playlist, Track } from '../types';
+import type { Play, Track } from '../types';
 
 export interface ImportProgress {
   filesRead: number;
@@ -197,8 +197,3 @@ export async function parseSpotifyExport(inputs: File[], onProgress?: (p: Import
   };
 }
 
-/** Helper for the page: turn parsed playlists into store Playlist objects. */
-export function toStorePlaylist(p: ParsedPlaylist): Omit<Playlist, 'id'> {
-  const now = new Date().toISOString();
-  return { name: p.name, description: p.description, trackIds: p.trackIds, createdAt: now, updatedAt: now, origin: 'spotify', hue: hashHue(p.name) };
-}

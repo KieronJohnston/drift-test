@@ -85,7 +85,6 @@ export type FlowMode = 'balanced' | 'close' | 'explore';
 
 export interface Settings {
   displayName: string;
-  username: string;
   accent: AccentName;
   sourceOrder: Source[];
   enabledSources: Record<Source, boolean>;

@@ -142,23 +142,8 @@ export async function getRecentlyPlayed(): Promise<RecentlyPlayedItem[]> {
   return (page?.items ?? []).filter((i) => i.track && (i.track.type ?? 'track') === 'track' && !i.track.is_local);
 }
 
-export async function getTopTracks(range: TimeRange = 'medium_term', limit = 50): Promise<SpTrack[]> {
-  const page = await spotifyFetch<Paging<SpTrack>>(`/me/top/tracks?time_range=${range}&limit=${limit}`);
-  return page?.items ?? [];
-}
-
-export async function getTopArtists(range: TimeRange = 'medium_term', limit = 50): Promise<SpArtist[]> {
-  const page = await spotifyFetch<Paging<SpArtist>>(`/me/top/artists?time_range=${range}&limit=${limit}`);
-  return page?.items ?? [];
-}
-
 /** Catalogue search. Development-mode apps get at most 10 results per request (Spotify, Feb 2026). */
 export interface SearchPage { items: SpTrack[]; total: number; offset: number; hasMore: boolean }
-
-/** Search the Spotify catalogue. Development-mode apps get at most 10 items per request, so page with `offset`. */
-export async function searchTracks(q: string, limit = 10, offset = 0, signal?: AbortSignal): Promise<SpTrack[]> {
-  return (await searchTracksPage(q, offset, limit, signal)).items;
-}
 
 export async function searchTracksPage(q: string, offset = 0, limit = 10, signal?: AbortSignal): Promise<SearchPage> {
   if (!q.trim()) return { items: [], total: 0, offset, hasMore: false };
@@ -170,15 +155,6 @@ export async function searchTracksPage(q: string, offset = 0, limit = 10, signal
   return { items, total, offset, hasMore: !!page?.next && offset + items.length < Math.min(total, 1000) };
 }
 
-const idFromUri = (uriOrId: string) => uriOrId.replace(/^spotify:track:/, '');
-
-export async function saveTrack(uriOrId: string): Promise<void> {
-  await spotifyFetch<void>(`/me/tracks?ids=${encodeURIComponent(idFromUri(uriOrId))}`, { method: 'PUT' });
-}
-
-export async function removeSavedTrack(uriOrId: string): Promise<void> {
-  await spotifyFetch<void>(`/me/tracks?ids=${encodeURIComponent(idFromUri(uriOrId))}`, { method: 'DELETE' });
-}
 
 /* ---------- Artist & album pages ----------
    Development-mode apps (Feb 2026): artist top tracks and batch lookups are removed, so artist pages

@@ -192,8 +192,6 @@ export function ensureReady(): Promise<string> {
   return readyPromise;
 }
 
-export function isReady(): boolean { return !!deviceId; }
-
 async function api(path: string, init: RequestInit): Promise<void> {
   const token = await getAccessToken();
   const res = await fetch(`https://api.spotify.com/v1${path}`, {

@@ -27,7 +27,6 @@ function setStatus(patch: Partial<SyncStatus>) {
   status = { ...status, ...patch };
   listeners.forEach((l) => l(status));
 }
-export function getSyncStatus() { return status; }
 export function useSyncStatus(): SyncStatus {
   const [s, setS] = useState(status);
   useEffect(() => { setS(status); listeners.add(setS); return () => { listeners.delete(setS); }; }, []);

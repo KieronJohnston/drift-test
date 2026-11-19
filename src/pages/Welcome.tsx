@@ -12,7 +12,6 @@ const OPTIONS = [
   { key: 'spotify', label: 'Connect Spotify', note: 'Play songs and keep your stats up to date' },
   { key: 'history', label: 'Import your Spotify history', note: 'All-time stats from your Spotify data download' },
   { key: 'local', label: 'Add local music files', note: 'Songs on this computer, analysed for Smart Flow' },
-  { key: 'lastfm', label: 'Connect Last.fm', note: 'Better similar-song suggestions' },
 ] as const;
 
 type OptKey = (typeof OPTIONS)[number]['key'];
@@ -28,7 +27,7 @@ export default function WelcomePage() {
   const setSettings = useDrift((s) => s.setSettings);
   const loadSample = useDrift((s) => s.loadSample);
   const [step, setStep] = useState<Step>(1);
-  const [picked, setPicked] = useState<Record<OptKey, boolean>>({ spotify: false, history: false, local: false, lastfm: false });
+  const [picked, setPicked] = useState<Record<OptKey, boolean>>({ spotify: false, history: false, local: false });
   const [mood, setMood] = useState<string | null>(null);
 
   const finish = (to = '/') => {
@@ -99,7 +98,7 @@ export default function WelcomePage() {
                 <button type="button" className="pill" onClick={() => setStep(1)}>Back</button>
                 <button type="button" className="pill" onClick={() => finish('/')}>Skip for now</button>
                 <button type="button" className="pill primary" onClick={() => {
-                  if (picked.history || picked.local || picked.spotify || picked.lastfm) finish('/import');
+                  if (picked.history || picked.local || picked.spotify) finish('/import');
                   else setStep(3);
                 }}>
                   {chosenCount ? `Continue with ${chosenCount}` : 'Continue'}

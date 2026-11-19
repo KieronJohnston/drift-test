@@ -169,29 +169,10 @@ function SongAnalysis() {
 }
 
 function Accounts() {
-  const rows = [
-    { name: 'Last.fm', gives: 'Better similar-song suggestions and listening from other apps.', note: 'Coming soon — needs an API key' },
-    { name: 'ListenBrainz', gives: 'Open-source alternative for tracking listens and finding similar music.', note: 'Coming soon' },
-  ];
   return (
     <div>
       <SpotifyRow />
       <SongAnalysis />
-      {rows.map((r) => (
-        <div key={r.name} className="list-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 280px', minWidth: 0 }}>
-            <div className="row" style={{ gap: 10 }}>
-              <span style={{ fontWeight: 600 }}>{r.name}</span>
-              <span className="row muted" style={{ gap: 6, fontSize: 12 }}><StatusDot on={false} /> Not connected</span>
-            </div>
-            <div className="muted" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.5 }}>{r.gives}</div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-            <button type="button" className="pill sm" disabled aria-describedby={`acc-${r.name}`} style={{ opacity: 0.5, cursor: 'not-allowed' }}>Connect</button>
-            <span id={`acc-${r.name}`} className="faint" style={{ fontSize: 11 }}>{r.note}</span>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

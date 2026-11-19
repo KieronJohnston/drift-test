@@ -101,11 +101,6 @@ export async function sendPasswordReset(email: string): Promise<void> {
   if (error) throw new Error(friendly(error.message));
 }
 
-export async function updatePassword(password: string): Promise<void> {
-  const { error } = await need().auth.updateUser({ password });
-  if (error) throw new Error(friendly(error.message));
-}
-
 export async function updateDisplayName(displayName: string): Promise<void> {
   const { error } = await need().auth.updateUser({ data: { display_name: displayName.trim() || null } });
   if (error) throw new Error(friendly(error.message));

@@ -28,8 +28,4 @@ export function getLocalFile(id: string): File | undefined {
   return files.get(id);
 }
 
-export function localFileCount(): number {
-  return files.size;
-}
-
 export const supportsFolderPicker = typeof window !== 'undefined' && 'showDirectoryPicker' in window;

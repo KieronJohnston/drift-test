@@ -56,7 +56,6 @@ let player: YTPlayer | null = null;
 let readyPromise: Promise<YTPlayer> | null = null;
 let poll: number | null = null;
 let pendingVolume = 6; // output gain ×100 (engine applies the perceptual curve)
-let currentVideoId: string | null = null;
 
 const stateListeners = new Set<(s: YTStateUpdate) => void>();
 const errorListeners = new Set<(kind: YTErrorKind, code: number) => void>();
@@ -116,7 +115,6 @@ export function attachHost(el: HTMLElement | null) {
     player = null;
     readyPromise = null;
     host = null;
-    currentVideoId = null;
     return;
   }
   host = el;
@@ -164,14 +162,9 @@ export function isAttached(): boolean {
 
 export async function loadVideo(videoId: string, startMs = 0, autoplay = true) {
   const p = await ensureReady();
-  currentVideoId = videoId;
   const opts = { videoId, startSeconds: Math.max(0, startMs / 1000) };
   if (autoplay) p.loadVideoById(opts);
   else p.cueVideoById(opts);
-}
-
-export function currentVideo(): string | null {
-  return currentVideoId;
 }
 
 export function play() {
@@ -198,7 +191,6 @@ export function setVolume(v: number) {
 export function stop() {
   stopPoll();
   player?.pauseVideo();
-  currentVideoId = null;
 }
 
 export function onState(cb: (s: YTStateUpdate) => void): () => void {

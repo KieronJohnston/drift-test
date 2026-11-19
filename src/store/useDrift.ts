@@ -90,7 +90,6 @@ export type Repeat = 'off' | 'all' | 'one';
 
 export const defaultSettings: Settings = {
   displayName: '',
-  username: '',
   accent: 'blue',
   sourceOrder: ['spotify', 'local', 'youtube'],
   enabledSources: { spotify: true, local: true, youtube: true },
@@ -509,7 +508,7 @@ export const useDrift = create<DriftState>()(
       storage: idbStorage as PersistStorage<Partial<DriftState>>,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<DriftState>;
-        // Start from the current defaults so new settings appear and removed ones (gapless, compact,
+        // Start from the current defaults so new settings appear and removed ones (gapless, compact, username,
         // reduceMotion) are dropped.
         const saved = (p.settings ?? {}) as Partial<Settings> & Record<string, unknown>;
         const settings = { ...defaultSettings };

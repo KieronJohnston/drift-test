@@ -25,7 +25,6 @@ function update(patch: Partial<EnrichStatus>) {
   status = { ...status, ...patch };
   listeners.forEach((l) => l(status));
 }
-export function getEnrichStatus() { return status; }
 export function useEnrichStatus(): EnrichStatus {
   const [s, setS] = useState(status);
   useEffect(() => { listeners.add(setS); return () => { listeners.delete(setS); }; }, []);

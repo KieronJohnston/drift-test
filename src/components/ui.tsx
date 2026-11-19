@@ -149,10 +149,6 @@ export function artistArt(artist: string, tracks: Record<string, Track> | Track[
   return trackArt(theirs[0]);
 }
 
-export function ArtistCover({ artist, hue = 220, tracks, plays, size = 40, fill, src }: { artist: string; hue?: number; tracks: Record<string, Track> | Track[]; plays?: Play[]; size?: number; fill?: boolean; src?: string }) {
-  return <Cover hue={hue} label={artist} size={size} fill={fill} round src={src ?? artistArt(artist, tracks, plays)} />;
-}
-
 /** "+ Playlist" button with a small menu of playlists. Adding a song steers Smart Flow. */
 export function AddToPlaylist({ trackId, compact, onAdded }: { trackId: string; compact?: boolean; onAdded?: (playlistId: string) => void }) {
   const playlists = useDrift((s) => s.playlists);
@@ -201,30 +197,6 @@ export function AddToPlaylist({ trackId, compact, onAdded }: { trackId: string; 
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-/** Standard song row used in lists (Library, Search, Similar, Stats). */
-export function TrackRow({ track, index, right, reason, playlistId }: { track: Track; index?: number; right?: React.ReactNode; reason?: string; playlistId?: string }) {
-  const playTrack = useDrift((s) => s.playTrack);
-  const currentId = useDrift((s) => s.currentId);
-  const playing = currentId === track.id;
-  return (
-    <div className="list-row">
-      {index != null && <span style={{ width: 24, fontFamily: 'var(--font-head)', fontSize: 13, color: 'var(--text-muted)' }}>{index}</span>}
-      <button type="button" onClick={() => playTrack(track.id, { playlistId })} aria-label={`Play ${track.title}`}
-        style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, textAlign: 'left' }}>
-        <TrackCover track={track} />
-        <div style={{ minWidth: 0 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <span className="truncate" style={{ fontWeight: 600, color: playing ? 'var(--accent)' : 'var(--text)' }}>{track.title}</span>
-            {track.sources.map((s) => <SourceBadge key={s} source={s} />)}
-          </div>
-          <div className="truncate muted" style={{ fontSize: 12, marginTop: 2 }}>{track.artist}{reason ? ` · ${reason}` : ''}</div>
-        </div>
-      </button>
-      {right}
     </div>
   );
 }
