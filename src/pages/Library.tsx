@@ -192,7 +192,7 @@ export default function LibraryPage() {
         <div style={{ display: 'flex', flexWrap: 'nowrap', gap: 32, alignItems: 'flex-start' }}>
           <div style={{ flex: '0 0 220px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <label className="sr-only" htmlFor="lib-search">Search {TABS.find((t) => t.id === tab)?.label}</label>
-            <input id="lib-search" className="input" type="search" placeholder={`Search ${TABS.find((t) => t.id === tab)?.label.toLowerCase()}…`}
+            <input id="lib-search" className="input" type="search" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={`Search ${TABS.find((t) => t.id === tab)?.label.toLowerCase()}…`}
               value={query} onChange={(e) => setQuery(e.target.value)} style={{ minHeight: 38, fontSize: 13, padding: '0 14px' }} />
             <label className="row muted" style={{ justifyContent: 'space-between', fontSize: 12, gap: 8 }}>
               Sort
@@ -311,7 +311,7 @@ function PlaylistDetail({ playlist, byTrack, onDeleted }: { playlist: Playlist; 
           {editing ? (
             <>
               <label className="muted" style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>Name
-                <input className="input" value={draftName} onChange={(e) => setDraftName(e.target.value)} style={{ borderRadius: 12 }} />
+                <input className="input" autoComplete="off" value={draftName} onChange={(e) => setDraftName(e.target.value)} style={{ borderRadius: 12 }} />
               </label>
               <label className="muted" style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>Description
                 <textarea value={draftDesc} onChange={(e) => setDraftDesc(e.target.value)} rows={2} placeholder="Add an optional description"

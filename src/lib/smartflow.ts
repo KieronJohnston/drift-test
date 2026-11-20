@@ -33,6 +33,23 @@ export const MOOD_TARGETS: Record<string, { energy?: number; valence?: number; t
   Workout: { energy: 0.9, valence: 0.6, tempo: 135 },
   'High energy': { energy: 0.88, valence: 0.6, tempo: 130 },
   'Feel good': { energy: 0.6, valence: 0.9, tempo: 110 },
+  'Wake up': { energy: 0.55, valence: 0.75, tempo: 112 },
+  'Fresh start': { energy: 0.6, valence: 0.8, tempo: 115 },
+  Coffee: { energy: 0.4, valence: 0.65, tempo: 100 },
+  Commute: { energy: 0.65, valence: 0.6, tempo: 118 },
+  Acoustic: { energy: 0.3, valence: 0.55, tempo: 95 },
+  'Deep focus': { energy: 0.25, valence: 0.4, tempo: 88 },
+  Sunshine: { energy: 0.7, valence: 0.92, tempo: 116 },
+  Unwind: { energy: 0.3, valence: 0.6, tempo: 90 },
+  Dinner: { energy: 0.35, valence: 0.65, tempo: 95 },
+  Party: { energy: 0.88, valence: 0.8, tempo: 124 },
+  Romance: { energy: 0.4, valence: 0.6, tempo: 92 },
+  'Night drive': { energy: 0.6, valence: 0.4, tempo: 108 },
+  'Lo-fi': { energy: 0.3, valence: 0.5, tempo: 82 },
+  Rain: { energy: 0.25, valence: 0.35, tempo: 85 },
+  Melancholy: { energy: 0.3, valence: 0.18, tempo: 85 },
+  Ambient: { energy: 0.15, valence: 0.45, tempo: 75 },
+  Sleep: { energy: 0.1, valence: 0.4, tempo: 70 },
 };
 
 /** Pick a starting song for a mood: one of the best-fitting songs that has sound data, avoiding `exclude`. */

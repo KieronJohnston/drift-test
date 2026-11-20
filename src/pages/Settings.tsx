@@ -12,6 +12,7 @@ import { hasLastfmKey } from '../lib/enrich';
 import { hasApiKey } from '../lib/youtube/match';
 import { useDesign } from '../designs/DesignHost';
 import { DESIGNS, designById, GALE_SPEED } from '../designs/registry';
+import { requestTour } from '../components/Tour';
 import type { WindQuality } from '../designs/types';
 import type { AccentName, FlowMode, Settings, Source } from '../types';
 
@@ -157,10 +158,10 @@ function ProfileCard({ s, set }: { s: Settings; set: (p: Partial<Settings>) => v
       </div>
 
       {editing && (
-        <form onSubmit={(e) => { e.preventDefault(); void save(); }} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16, maxWidth: 420 }}>
+        <form onSubmit={(e) => { e.preventDefault(); void save(); }} autoComplete="off" style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16, maxWidth: 420 }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }} className="muted">
             Display name
-            <input className="input" style={{ borderRadius: 12, color: 'var(--text)' }} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
+            <input className="input" autoComplete="off" style={{ borderRadius: 12, color: 'var(--text)' }} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoFocus />
           </label>
           {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 13 }}>{error}</div>}
           <div className="row" style={{ gap: 8 }}>
@@ -438,7 +439,18 @@ function AppearanceSection({ s, set }: { s: Settings; set: (p: Partial<Settings>
             <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Accent colours apply to the Classic design.</div>
           </div>
         )}
+      <ReplayTourRow />
     </div>
+  );
+}
+
+/** Goes to Home and runs the guided tour again (Tour.tsx starts it once Home is showing). */
+function ReplayTourRow() {
+  const navigate = useNavigate();
+  return (
+    <Row label="Guided tour" help="A quick walk around Drift: the menu, Smart Flow, lyrics, stats and settings.">
+      <button type="button" className="pill sm" onClick={() => { requestTour(); navigate('/'); }}>Replay the tour</button>
+    </Row>
   );
 }
 

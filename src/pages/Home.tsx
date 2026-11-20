@@ -1,12 +1,14 @@
 // Home (chosen design H5): greeting + search, Your go-tos (pins + recently played),
 // Jump into a playlist, Start a Smart Flow, Your week.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Cover, TrackCover, EmptyState, PlaylistCover } from '../components/ui';
 import { Icon } from '../components/Icon';
 import type { Play, Track } from '../types';
 import { soundCoverage, useEnrichStatus } from '../lib/enrich';
+import { daySlotFor, moodPool, moodsForSlot, msUntilNextSlot, pickMoodSeed, pushRecentSearch, type Mood } from '../lib/search';
+import { MOOD_TARGETS } from '../lib/smartflow';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -78,28 +80,38 @@ export default function HomePage() {
     return out;
   }, [plays, tracks, byName]);
 
-  // Smart Flow seeds
-  const seeds = useMemo(() => {
-    if (libraryEmpty) return [];
-    const artistCounts = new Map<string, number>();
-    for (const p of plays) {
-      const a = p.master_metadata_album_artist_name;
-      if (a) artistCounts.set(a, (artistCounts.get(a) ?? 0) + 1);
+  // Smart Flow moods for the current time of day; re-checked when the next slot starts
+  // (and when the tab becomes visible again, in case the computer slept past a boundary).
+  const [daySlot, setDaySlot] = useState(() => daySlotFor());
+  useEffect(() => {
+    let timer = 0;
+    const refresh = () => {
+      setDaySlot((cur) => { const next = daySlotFor(); return next.slot === cur.slot ? cur : next; });
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, msUntilNextSlot() + 1000);
+    };
+    timer = window.setTimeout(refresh, msUntilNextSlot() + 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, []);
+  const moods = useMemo(() => moodsForSlot(daySlot), [daySlot]);
+
+  // Same behaviour as the mood tiles on Search: a full mood flow when Drift knows the mood,
+  // otherwise start from the best-fitting song and let Smart Flow follow it.
+  const playMood = (m: Mood) => {
+    setMoodNote(null);
+    if (MOOD_TARGETS[m.name] && startMoodFlow(m.name)) return;
+    const seed = pickMoodSeed(m, moodPool(m, trackList, plays));
+    if (!seed) return;
+    playTrack(seed.id);
+    if (m.target && !trackList.some((t) => t.features?.energy != null)) {
+      const c = soundCoverage(useDrift.getState().tracks);
+      setMoodNote(enrich.running
+        ? `Started with a random song: Drift is still learning how your songs sound (${enrich.soundDone} of ${enrich.soundTotal} checked), so moods will fit better in a moment.`
+        : `Started with a random song: Drift doesn't know how your songs sound yet (${c.withSound} of ${c.total} analysed). Check Import & Connect › Song analysis.`);
     }
-    const topArtist = [...artistCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-    const byArtist = topArtist ? trackList.filter((t) => t.artist === topArtist) : [];
-    const recentAdded = trackList.slice().sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''))[0];
-    const withEnergy = trackList.filter((t) => t.features?.energy != null);
-    const chill = withEnergy.slice().sort((a, b) => (a.features!.energy! - b.features!.energy!))[0];
-    const high = withEnergy.slice().sort((a, b) => (b.features!.energy! - a.features!.energy!))[0];
-    const fallback = trackList[0];
-    return [
-      { label: 'From your top artist', note: topArtist ? `Starts with ${topArtist}` : 'Starts with someone you play a lot', track: byArtist[0] ?? fallback, hue: 220 },
-      { label: 'From recently added', note: 'Your newest songs', track: recentAdded ?? fallback, hue: 260 },
-      { label: 'Chill', note: 'Low energy, slower tempo', track: chill ?? fallback, hue: 190, mood: 'Chill' },
-      { label: 'High energy', note: 'Faster tempo, upbeat', track: high ?? fallback, hue: 330, mood: 'High energy' },
-    ];
-  }, [libraryEmpty, plays, trackList]);
+  };
 
   // Your week
   const week = useMemo(() => {
@@ -144,9 +156,15 @@ export default function HomePage() {
           <div className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
           <h1 style={{ marginTop: 6 }}>{greeting()}{firstName ? `, ${firstName}` : ''}</h1>
         </div>
-        <form role="search" style={{ flex: '0 1 340px' }} onSubmit={(e) => { e.preventDefault(); navigate(query.trim() ? `/search?q=${encodeURIComponent(query.trim())}` : '/search'); }}>
+        <form role="search" autoComplete="off" style={{ flex: '0 1 340px' }} onSubmit={(e) => {
+            // Hand off to the Search page exactly as if the query had been typed there (catalogue results, saved to recent searches).
+            e.preventDefault();
+            const v = query.trim();
+            if (v) pushRecentSearch(v);
+            navigate(v ? `/search?q=${encodeURIComponent(v)}` : '/search');
+          }}>
           <label htmlFor="home-search" className="sr-only">Search</label>
-          <input id="home-search" className="input" type="search" placeholder="Search songs, artists, playlists…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input id="home-search" className="input" type="search" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="Search songs, artists, playlists…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </form>
       </div>
 
@@ -262,31 +280,23 @@ export default function HomePage() {
         </section>
       ) : (
         <section className="section" aria-label="Start a Smart Flow">
-          {sectionHead('Start a Smart Flow', <span className="muted" style={{ fontSize: 12 }}>Pick a starting point, Drift follows from there</span>)}
+          {sectionHead(`Smart Flow · ${daySlot.label}`, <Link to="/search#moods" className="link">More moods ›</Link>)}
+          <div className="muted" style={{ fontSize: 12, marginBottom: 12 }}>Moods picked for the time of day. Drift starts a song that fits and follows from there.</div>
           {moodNote && <div role="status" className="muted" style={{ fontSize: 13, marginBottom: 14 }}>{moodNote}</div>}
-          <div className="grid-tiles">
-            {seeds.map((s) => (
-              <div key={s.label} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* 4 per row while each tile can be ≥140px wide, then 3 / 2 on narrower screens. */}
+          <div className="grid-tiles" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(max(140px, calc((100% - 60px) / 4)), 1fr))' }}>
+            {moods.map((m) => (
+              <div key={m.name} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ position: 'relative' }}>
-                  <Cover hue={s.hue} label={s.label} fill radius="24px" />
-                  <button type="button" className="icon-btn" onClick={() => {
-                      if ('mood' in s && s.mood) {
-                        setMoodNote(null);
-                        if (!startMoodFlow(s.mood)) {
-                          const c = soundCoverage(useDrift.getState().tracks);
-                          setMoodNote(enrich.running
-                            ? `Drift is still learning how your songs sound (${enrich.soundDone} of ${enrich.soundTotal} checked). Try again in a moment.`
-                            : `Drift doesn't know how your songs sound yet (${c.withSound} of ${c.total} analysed). Check Import & Connect › Song analysis.`);
-                        }
-                      } else if (s.track) playTrack(s.track.id);
-                    }} disabled={!s.track} aria-label={`Start Smart Flow: ${s.label}`}
+                  <Cover hue={m.hue} label={m.name} fill radius="24px" />
+                  <button type="button" className="icon-btn" onClick={() => playMood(m)} aria-label={`Start Smart Flow: ${m.name}`}
                     style={{ position: 'absolute', right: 12, bottom: 12, width: 44, height: 44, background: 'var(--accent)', color: 'var(--accent-text)' }}>
                     <Icon name="play" size={16} />
                   </button>
                 </div>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>{s.label}</div>
-                  <div className="muted truncate" style={{ fontSize: 12, marginTop: 2 }}>{s.note}</div>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{m.name}</div>
+                  <div className="muted truncate" style={{ fontSize: 12, marginTop: 2 }}>{m.note}</div>
                 </div>
               </div>
             ))}

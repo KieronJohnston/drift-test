@@ -22,6 +22,7 @@ import { Suspense, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Routes, useLocation, useNavigate, UNSAFE_LocationContext as LocationContext } from 'react-router-dom';
 import { useActiveDesign } from './DesignHost';
+import { classifyNav, RAPID_MS } from './rapidNav';
 import { effectFor } from './wind/effects';
 import { seeded, EASE_OUT, EASE_BACK } from './wind/helpers';
 import type { WindCtx } from './wind/types';
@@ -174,8 +175,11 @@ export function ScreenTransition({ children }: { children: ReactNode }) {
   if (group !== shown.group) {
     // Adjust during render so the leaving tree's instance carries over into the exiting layer.
     const snap = committed.current;
-    const pick = locCtx.navigationType === 'REPLACE' || !animatable(group) || !animatable(shown.group)
+    const rapid = classifyNav(loc.key, design.transitionMs);
+    const base = locCtx.navigationType === 'REPLACE' || !animatable(group) || !animatable(shown.group)
       ? null : pickMode(design.theme, design.transitionMs);
+    // Spam-clicking: skip the wind effects and just switch with a very short fade.
+    const pick = base && rapid ? { mode: 'cross' as Mode, ms: RAPID_MS } : base;
     const id = ++seq;
     setShown({ group, key: `g:${group}:${id}` });
     setExiting(pick && snap.group === shown.group

@@ -10,6 +10,8 @@ import { Logo, logoMarkup } from '../components/Logo';
 import { useLyrics, currentLineIndex } from '../lib/lyrics';
 import * as spotifyPlayer from '../player/spotifyPlayer';
 import { PageTransition } from '../designs/PageTransition';
+import { NavArrows } from '../components/NavArrows';
+import { Tour } from '../components/Tour';
 import { useDesign } from '../designs/DesignHost';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -74,30 +76,78 @@ function Sidebar() {
   );
 }
 
+/** Shared styles for the side-panel lyrics (kept in one place so designs can restyle by class). */
+const LYRICS_CSS = `
+.lyr-block{background:rgba(0,0,0,.24);border-radius:14px;padding:12px 14px 10px;margin:0 -6px}
+[data-theme="light"] .lyr-block{background:var(--bg-raised)}
+.lyr-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.lyr-label{display:inline-flex;align-items:center;gap:6px}
+.lyr-lines{display:flex;flex-direction:column;gap:5px;min-height:0}
+.lyr-line{font-size:15px;line-height:1.45;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lyr-line.past{color:var(--text-faint)}
+.lyr-line.cur{font-size:19.5px;font-weight:700;line-height:1.35;color:var(--text);white-space:normal;overflow-wrap:anywhere;animation:lyr-in 340ms cubic-bezier(.2,.8,.2,1) both}
+.lyr-plain .lyr-line{font-size:16px;color:var(--text)}
+.lyr-intro{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--accent)}
+.lyr-dots span{display:inline-block;animation:lyr-dot 1.2s ease-in-out infinite}
+.lyr-dots span:nth-child(2){animation-delay:.2s}.lyr-dots span:nth-child(3){animation-delay:.4s}
+.lyr-attr{font-size:10px;margin-top:8px}
+@keyframes lyr-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes lyr-dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+@media (prefers-reduced-motion: reduce){.lyr-line.cur,.lyr-dots span{animation:none}}
+`;
+
+/** "♪ Intro · · ·" shown before the first synced line is reached. */
+function LyricsIntro({ className = 'lyr-intro' }: { className?: string }) {
+  return (
+    <div className={className} aria-label="Intro: lyrics start soon">
+      <span aria-hidden>♪</span> Intro
+      <span className="lyr-dots" aria-hidden><span>·</span> <span>·</span> <span>·</span></span>
+    </div>
+  );
+}
+
+const PREVIEW_LINES = 5;
+
 function LyricsPreview() {
   const t = useCurrentTrack();
   const { status, lyrics } = useLyrics(t);
   const synced = status === 'found' ? lyrics?.synced ?? null : null;
   // Re-render only when the sung line changes, not on every position tick.
   const idx = useDrift((s) => (synced ? currentLineIndex(synced, s.positionMs) : -1));
-  if (status === 'loading' || status === 'idle') return <div className="faint" style={{ fontSize: 13 }}>Looking for lyrics…</div>;
-  if (!lyrics || status !== 'found') return <div className="faint" style={{ fontSize: 13 }}>No lyrics found for this song.</div>;
+  if (status === 'loading' || status === 'idle') return <div className="faint" style={{ fontSize: 14 }}>Looking for lyrics…</div>;
+  if (!lyrics || status !== 'found') return <div className="faint" style={{ fontSize: 14 }}>No lyrics found for this song.</div>;
   const lines = lyrics.synced;
   if (!lines) {
-    const first = (lyrics.plain ?? '').split('\n').filter(Boolean).slice(0, 3);
-    return <div className="muted" style={{ fontSize: 13, lineHeight: 1.7 }}>{first.map((l, i) => <div key={i} className="truncate">{l}</div>)}</div>;
+    const first = (lyrics.plain ?? '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, PREVIEW_LINES);
+    if (!first.length) return <div className="muted" style={{ fontSize: 15 }}>{lyrics.instrumental ? 'This one’s instrumental.' : 'No lyrics found for this song.'}</div>;
+    return (
+      <div>
+        <div className="lyr-lines lyr-plain">{first.map((l, i) => <div key={i} className="lyr-line">{l}</div>)}</div>
+        <div className="faint lyr-attr">{lyrics.attribution} · not synced</div>
+      </div>
+    );
   }
-  const show = [idx - 1, idx, idx + 1].map((i) => (i >= 0 && i < lines.length ? lines[i] : null));
+  // A window of real lines only (never blank placeholder rows): one previous line if there is one,
+  // the current line, then upcoming lines. Before the first line: an intro indicator + the first lines.
+  let rows: number[];
+  if (idx < 0) {
+    rows = Array.from({ length: Math.min(PREVIEW_LINES - 1, lines.length) }, (_, i) => i);
+  } else {
+    const end = Math.min(lines.length, Math.max(idx, 1) - 1 + PREVIEW_LINES);
+    const start = Math.max(0, end - PREVIEW_LINES);
+    rows = Array.from({ length: end - start }, (_, i) => start + i);
+  }
   return (
     <div aria-live="off">
-      {show.map((l, i) => (
-        <div key={i} className="truncate" style={i === 1
-          ? { fontSize: 15, fontWeight: 600, lineHeight: 1.7, color: 'var(--text)' }
-          : { fontSize: 13, lineHeight: 1.7, color: i === 0 ? 'var(--text-faint)' : 'var(--text-muted)' }}>
-          {l ? (l.text || '♪') : '\u00a0'}
-        </div>
-      ))}
-      <div className="faint" style={{ fontSize: 10, marginTop: 4 }}>{lyrics.attribution}</div>
+      <div className="lyr-lines">
+        {idx < 0 && <LyricsIntro />}
+        {rows.map((i) => (
+          <div key={i} className={`lyr-line${i === idx ? ' cur' : i < idx ? ' past' : ''}`} aria-current={i === idx ? 'true' : undefined}>
+            {lines[i].text || '♪'}
+          </div>
+        ))}
+      </div>
+      <div className="faint lyr-attr">{lyrics.attribution}</div>
     </div>
   );
 }
@@ -140,13 +190,14 @@ function NowPlayingPanel({ overlay }: { overlay?: boolean }) {
             <AddToPlaylist trackId={t.id} />
             <Link to={`/similar?seed=${encodeURIComponent(t.id)}`} className="pill sm">Find similar</Link>
           </div>
-          <div style={{ paddingBottom: 14, borderBottom: '1px solid var(--hairline)' }}>
-            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-              <span className="eyebrow">Lyrics</span>
-              <Link to="/now-playing?tab=lyrics" className="link" style={{ fontSize: 12 }}>Full lyrics ›</Link>
+          <section className="lyr-block drift-panel-lyrics" aria-label="Lyrics">
+            <style>{LYRICS_CSS}</style>
+            <div className="lyr-head">
+              <span className="eyebrow lyr-label"><Icon name="music" size={14} />Lyrics</span>
+              <Link to="/now-playing?tab=lyrics" className="pill sm lyr-more">Full lyrics ›</Link>
             </div>
             <LyricsPreview />
-          </div>
+          </section>
           <div>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
               <span className="eyebrow">Up next</span>
@@ -279,9 +330,16 @@ export function AppShell() {
   const loc = useLocation();
   const navigate = useNavigate();
   const onboarded = useDrift((s) => s.settings.hasOnboarded);
+  const [hydrated, setHydrated] = useState(() => useDrift.persist.hasHydrated());
   useEffect(() => {
+    if (useDrift.persist.hasHydrated()) { setHydrated(true); return; }
+    return useDrift.persist.onFinishHydration(() => setHydrated(true));
+  }, []);
+  useEffect(() => {
+    // Wait until saved data has loaded from IndexedDB, or returning users get bounced to the welcome screen.
+    if (!hydrated) return;
     if (!onboarded && loc.pathname === '/') navigate('/welcome', { replace: true });
-  }, [onboarded, loc.pathname, navigate]);
+  }, [hydrated, onboarded, loc.pathname, navigate]);
   // Keyboard shortcuts: space = play/pause, shift+arrows = prev/next (ignored while typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -301,6 +359,7 @@ export function AppShell() {
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <Sidebar />
         <main className="drift-main" style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+          <NavArrows />
           <PageTransition />
         </main>
         {panelOpen && !overlayPanel && <NowPlayingPanel />}
@@ -312,6 +371,7 @@ export function AppShell() {
         )}
       </div>
       <PlayerBar />
+      <Tour />
     </div>
   );
 }

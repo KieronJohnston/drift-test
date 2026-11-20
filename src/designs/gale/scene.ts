@@ -370,11 +370,11 @@ export function mountGaleScene(canvas: HTMLCanvasElement, getSignals: () => Scen
       const at = s.routeChangedAt !== lastRouteAt && s.routeChangedAt > 0 ? s.routeChangedAt : now;
       lastRouteAt = s.routeChangedAt;
       curRoute = s.route;
-      const dur = Math.max(150, s.transitionMs || 450);
+      const dur = s.routeRapid ? 220 : Math.max(150, s.transitionMs || 450);
       from.set(cur);
       to = presetFor(s.route);
       morphStart = at; morphDur = dur; morphing = true;
-      if (!reduced) { gustStart = at; gustDur = dur; routeGustOn = true; }
+      if (!reduced && !s.routeRapid) { gustStart = at; gustDur = dur; routeGustOn = true; }
     }
 
     const idle = !s.isPlaying && !morphing && !routeGustOn && gust < 0.02;

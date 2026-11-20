@@ -1,6 +1,6 @@
 
 /* =====================================================================
-   GALE — Persona 3 Reload homage, wind edition. Every rule is scoped to
+   GALE — bold slanted menus, wind edition. Every rule is scoped to
    html[data-design="gale"]. Doubled attribute = beats accent overrides.
    ===================================================================== */
 html[data-design="gale"][data-design="gale"] {
@@ -154,8 +154,14 @@ html[data-design="gale"] .drift-sidebar {
   isolation: isolate;
   border-right: none !important;
   background: linear-gradient(100deg, rgba(3, 10, 17, 0.9) 0%, rgba(3, 10, 17, 0.8) 72%, rgba(3, 10, 17, 0.35) 100%);
-  gap: 2px !important;
+  gap: 12px !important;
+  /* short windows: scroll inside the menu instead of clipping the bottom links */
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(191, 233, 255, 0.25) transparent;
 }
+html[data-design="gale"] .drift-sidebar:not([style*="sidebar-w-collapsed"]) .drift-brand { margin-bottom: 18px !important; }
 /* a thin slanted teal blade down the right edge */
 html[data-design="gale"] .drift-sidebar::after {
   content: ""; position: absolute; top: -10%; bottom: -10%; right: 6px; width: 2px; z-index: -1;
@@ -174,16 +180,18 @@ html[data-design="gale"] .drift-brand .head {
 html[data-design="gale"] .drift-brand svg circle,
 html[data-design="gale"] .drift-brand svg path { stroke: var(--gale-sky); }
 
-/* --- expanded menu: huge slanted staggered words --- */
+/* --- expanded menu: big slanted words in one even column --- */
 html[data-design="gale"] .drift-nav-link:has(> span) {
   --gx: 0px;
   position: relative;
+  flex: none;
   align-self: flex-start;
-  padding: 0 14px 0 8px !important;
-  margin: 1px 0;
+  /* text lines up with the logo / Account / Settings; 24px keeps "IMPORT & CONNECT" (~173px) + slab + arrow inside the sidebar */
+  padding: 4px 12px 4px 8px !important;
+  margin: 0 0 0 -8px;
   font-family: var(--gale-display) !important;
-  font-size: 30px !important;
-  line-height: 1.12;
+  font-size: 24px !important;
+  line-height: 1.25;
   font-weight: 400 !important;
   text-transform: uppercase;
   letter-spacing: 0.01em;
@@ -195,42 +203,36 @@ html[data-design="gale"] .drift-nav-link:has(> span) {
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
 }
 html[data-design="gale"] .drift-nav-link:has(> span) svg { display: none; }
-/* P3R-style stagger: each command sits at its own offset and size */
-html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(2) { margin-left: 4px; }
-html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(3) { margin-left: 30px; font-size: 27px !important; }
-html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(4) { margin-left: 12px; font-size: 29px !important; }
-html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(5) { margin-left: 36px; font-size: 31px !important; }
-html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(6) { margin-left: 8px; font-size: 26px !important; }
-html[data-design="gale"] .drift-sidebar > .drift-nav-link:nth-child(7) { margin-left: 22px; font-size: 23px !important; }
 html[data-design="gale"] .drift-nav-link:has(> span):hover,
 html[data-design="gale"] .drift-nav-link:has(> span):focus-visible {
-  --gx: 14px;
+  --gx: 10px;
   color: var(--gale-white) !important;
   animation: gale-jitter 320ms steps(1, end);
 }
 html[data-design="gale"] .drift-nav-link:has(> span):hover::before {
-  content: ""; position: absolute; left: -18px; top: 50%; width: 12px; height: 4px; background: var(--gale-teal); transform: translateY(-50%);
+  content: ""; position: absolute; left: -14px; top: 50%; width: 10px; height: 4px; background: var(--gale-teal); transform: translateY(-50%);
 }
 html[data-design="gale"] .drift-nav-link.active:has(> span) {
-  --gx: 10px;
+  --gx: 8px;
   color: var(--gale-ink) !important;
   background: var(--gale-white);
-  box-shadow: 9px 7px 0 var(--gale-teal), 9px 7px 22px rgba(127, 214, 224, 0.35);
+  /* offset shadow stays inside the 12px gap so it never sits on the next item */
+  box-shadow: 6px 5px 0 var(--gale-teal), 6px 5px 14px rgba(127, 214, 224, 0.3);
   text-shadow: none;
   z-index: 1;
   will-change: transform; /* perf: the hover nudge moves a cached layer instead of repainting the blurred glow */
 }
-html[data-design="gale"] .drift-nav-link.active:has(> span):hover { --gx: 16px; color: var(--gale-ink) !important; }
+html[data-design="gale"] .drift-nav-link.active:has(> span):hover { --gx: 12px; color: var(--gale-ink) !important; }
 html[data-design="gale"] .drift-nav-link.active:has(> span)::after {
-  content: ""; position: absolute; right: -26px; top: 50%; width: 0; height: 0;
-  border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 14px solid var(--gale-white);
+  content: ""; position: absolute; right: -20px; top: 50%; width: 0; height: 0;
+  border-top: 8px solid transparent; border-bottom: 8px solid transparent; border-left: 12px solid var(--gale-white);
   transform: translateY(-50%);
 }
 @keyframes gale-jitter {
   0% { transform: skewX(-10deg) translateX(0); }
-  25% { transform: skewX(-12deg) translateX(18px); }
-  50% { transform: skewX(-9deg) translateX(10px); }
-  75% { transform: skewX(-11deg) translateX(16px); }
+  25% { transform: skewX(-11deg) translateX(12px); }
+  50% { transform: skewX(-10deg) translateX(7px); }
+  75% { transform: skewX(-10deg) translateX(11px); }
   100% { transform: skewX(-10deg) translateX(var(--gx)); }
 }
 
@@ -239,10 +241,12 @@ html[data-design="gale"] .drift-sidebar > a:not(.drift-nav-link):has(> span) {
   font-family: var(--gale-cond) !important;
   font-style: italic;
   font-weight: 700 !important;
+  flex: none;
   font-size: 15px !important;
+  line-height: 1.2;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  padding: 6px 0 !important;
+  padding: 2px 0 !important;
   color: var(--text-muted) !important;
   transform: skewX(-6deg);
   transition: transform 140ms ease, color 120ms ease;
@@ -252,6 +256,7 @@ html[data-design="gale"] .drift-sidebar > a.active:not(.drift-nav-link):has(> sp
 
 /* --- collapsed menu: icon parallelograms --- */
 html[data-design="gale"] .drift-sidebar > a:not(:has(> span)) {
+  flex: none;
   border-radius: 0 !important;
   transform: skewX(-12deg);
   color: var(--text-muted) !important;
@@ -311,6 +316,24 @@ html[data-design="gale"] .drift-panel > div[aria-hidden] {
   flex: none;
 }
 html[data-design="gale"] .drift-panel > div[aria-hidden] img { border-radius: 0 !important; }
+/* side-panel lyrics: darker slab, larger condensed italic lines */
+html[data-design="gale"] .drift-panel .lyr-block {
+  background: rgba(2, 7, 12, 0.72);
+  border-radius: 0;
+  border-left: 4px solid var(--gale-teal);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+}
+html[data-design="gale"] .drift-panel .lyr-line {
+  font-family: var(--gale-cond); font-style: italic; font-weight: 700; font-size: 17px; letter-spacing: 0.01em;
+  color: rgba(191, 233, 255, 0.6);
+}
+html[data-design="gale"] .drift-panel .lyr-line.past { color: rgba(191, 233, 255, 0.38); }
+html[data-design="gale"] .drift-panel .lyr-line.cur {
+  font-size: 22px; color: var(--gale-white); text-transform: uppercase; line-height: 1.15;
+  text-shadow: 2px 2px 0 rgba(127, 214, 224, 0.5);
+}
+html[data-design="gale"] .drift-panel .lyr-plain .lyr-line { color: var(--gale-white); }
+html[data-design="gale"] .drift-panel .lyr-intro { font-family: var(--gale-cond); font-style: italic; font-weight: 700; font-size: 17px; color: var(--gale-teal); }
 html[data-design="gale"] .drift-panel .head {
   font-family: var(--gale-display) !important;
   font-size: 30px !important;
@@ -370,7 +393,7 @@ html[data-design="gale"] .drift-nowplaying h1 + .muted {
   font-family: var(--gale-cond); font-style: italic; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 18px !important; color: var(--gale-sky) !important;
 }
 html[data-design="gale"] .drift-nowplaying [role="tabpanel"] {
-  background: rgba(4, 11, 19, 0.7);
+  background: rgba(3, 9, 15, 0.82);
   padding: 18px 20px;
   border-left: 4px solid var(--gale-white);
   clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
@@ -381,14 +404,26 @@ html[data-design="gale"] .drift-nowplaying [role="list"] button {
   font-weight: 700 !important;
   letter-spacing: 0.01em;
 }
-html[data-design="gale"] .drift-nowplaying [role="list"] button[aria-current="true"] {
-  font-size: 30px !important;
-  text-transform: uppercase;
-  color: var(--gale-white) !important;
-  text-shadow: 3px 3px 0 rgba(127, 214, 224, 0.55);
+/* Active line: same font-size as the others (no re-wrap / layout shift); emphasis via colour, glow,
+   the teal bar and a transform-only scale. */
+html[data-design="gale"] .drift-nowplaying [role="list"] button {
+  font-size: 24px !important;
+  color: rgba(191, 233, 255, 0.55) !important;
+  border-left: 5px solid transparent !important;
   padding-left: 12px !important;
-  border-left: 5px solid var(--gale-teal) !important;
+  transform-origin: left center;
 }
+html[data-design="gale"] .drift-nowplaying [role="list"] button.past { color: rgba(191, 233, 255, 0.32) !important; }
+html[data-design="gale"] .drift-nowplaying [role="list"] button:hover { color: var(--gale-sky) !important; }
+html[data-design="gale"] .drift-nowplaying [role="list"] button[aria-current="true"] {
+  color: var(--gale-white) !important;
+  text-shadow: 3px 3px 0 rgba(127, 214, 224, 0.55), 0 0 22px rgba(127, 214, 224, 0.35);
+  border-left-color: var(--gale-teal) !important;
+  transform: scale(1.06);
+}
+html[data-design="gale"] .drift-nowplaying [role="list"] button.np-lyr-intro { color: var(--gale-teal) !important; text-shadow: none !important; }
+/* Calmer background behind the lyrics: drop the giant outlined page word on the full-screen view. */
+html[data-design="gale"][data-route="/now-playing"] .gale-overlay .gale-word { display: none; }
 html[data-design="gale"] .drift-nowplaying > div:last-child span[style*="color"] { font-family: var(--gale-cond); font-weight: 700; }
 html[data-design="gale"] .drift-nowplaying > div:last-child .icon-btn { background: rgba(4, 11, 19, 0.6); }
 

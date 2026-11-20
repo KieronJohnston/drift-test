@@ -127,10 +127,10 @@ export function YouTubePanel() {
               <div style={{ fontSize: 13, fontWeight: 600 }}>
                 {status === 'error' ? errorText : "Couldn't find this song on YouTube"}
               </div>
-              <form onSubmit={submitLink} className="row" style={{ gap: 6 }}>
+              <form onSubmit={submitLink} autoComplete="off" className="row" style={{ gap: 6 }}>
                 <label className="sr-only" htmlFor="yt-link">YouTube link</label>
                 <input
-                  id="yt-link" className="input" value={link} onChange={(e) => setLink(e.target.value)}
+                  id="yt-link" className="input" autoComplete="off" autoCorrect="off" spellCheck={false} value={link} onChange={(e) => setLink(e.target.value)}
                   placeholder="Paste a YouTube link" style={{ minHeight: 36, fontSize: 12, padding: '0 12px' }}
                 />
                 <button type="submit" className="pill sm primary">Use</button>

@@ -8,6 +8,7 @@ import { DESIGNS, designById, GALE_SPEED } from './registry';
 import type { DesignModule, SceneSignals, WindQuality } from './types';
 import { useDrift } from '../store/useDrift';
 import { trackArt } from '../components/ui';
+import { classifyNav } from './rapidNav';
 
 const KEY = 'drift.design';
 const QKEY = 'drift.windQuality';
@@ -21,7 +22,11 @@ const legacySpeed = savedId === 'gale-800' ? 800 : storedId === 'gale' && !read(
 const initialId = savedId === 'gale-800' ? 'gale' : savedId;
 const initialQ = read(QKEY, 'high') as WindQuality;
 const clampSpeed = (n: number) => Math.min(GALE_SPEED.max, Math.max(GALE_SPEED.min, Math.round(n) || GALE_SPEED.default));
-const initialSpeed = clampSpeed(Number(read(SKEY, '')) || legacySpeed || GALE_SPEED.default);
+// One-time bump: speeds saved below the new 1000ms default (from early testing) move up to 1000ms.
+const SPEED_V = 'drift.galeSpeedV2';
+let savedSpeed = Number(read(SKEY, '')) || legacySpeed || GALE_SPEED.default;
+if (!read(SPEED_V, '')) { if (savedSpeed < GALE_SPEED.default) { savedSpeed = GALE_SPEED.default; write(SKEY, String(savedSpeed)); } write(SPEED_V, '1'); }
+const initialSpeed = clampSpeed(savedSpeed);
 
 export const useDesign = create<{ id: string; quality: WindQuality; speedMs: number; set: (id: string) => void; setQuality: (q: WindQuality) => void; setSpeed: (ms: number) => void }>((set) => ({
   id: DESIGNS.some((d) => d.id === initialId) ? initialId : 'gale',
@@ -48,7 +53,7 @@ if (typeof window !== 'undefined') {
     pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
   }, { passive: true });
 }
-const routeInfo = { route: typeof window !== 'undefined' ? window.location.pathname : '/', prev: '/', at: 0 };
+const routeInfo = { route: typeof window !== 'undefined' ? window.location.pathname : '/', prev: '/', at: 0, rapid: false };
 
 function readSignals(): SceneSignals {
   const s = useDrift.getState();
@@ -75,6 +80,7 @@ function readSignals(): SceneSignals {
     transitionMs: msFor(d.id, d.speedMs),
     routeChangedAt: routeInfo.at,
     prevRoute: routeInfo.prev,
+    routeRapid: routeInfo.rapid,
   };
 }
 
@@ -82,9 +88,10 @@ export function DesignHost() {
   const design = useActiveDesign();
   const quality = useDesign((d) => d.quality);
   const theme = design.theme;
+  const designId = design.id;
   const loc = useLocation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [mod, setMod] = useState<{ theme: string; m: DesignModule } | null>(null);
+  const [mod, setMod] = useState<{ id: string; m: DesignModule } | null>(null);
 
   useEffect(() => {
     const el = document.documentElement;
@@ -93,6 +100,7 @@ export function DesignHost() {
   }, [theme, design.transitionMs]);
   useEffect(() => {
     if (loc.pathname !== routeInfo.route) {
+      routeInfo.rapid = classifyNav(loc.key, design.transitionMs);
       routeInfo.prev = routeInfo.route;
       routeInfo.route = loc.pathname;
       routeInfo.at = performance.now();
@@ -102,23 +110,23 @@ export function DesignHost() {
 
   useEffect(() => {
     let alive = true;
-    const info = DESIGNS.find((d) => d.theme === theme);
+    const info = DESIGNS.find((d) => d.id === designId);
     if (!info?.load) { setMod(null); return; }
-    info.load().then((m) => { if (alive) setMod({ theme, m: m.default }); }).catch((e) => console.error('Design failed to load', e));
+    info.load().then((m) => { if (alive) setMod({ id: designId, m: m.default }); }).catch((e) => console.error('Design failed to load', e));
     return () => { alive = false; };
-  }, [theme]);
+  }, [designId]);
 
-  const sceneOn = quality !== 'off' && theme !== 'classic' && mod?.theme === theme;
+  const sceneOn = quality !== 'off' && theme !== 'classic' && mod?.id === designId;
   useEffect(() => {
     if (!sceneOn || !mod || !canvasRef.current) return;
     try { return mod.m.mountScene(canvasRef.current, readSignals); }
     catch (e) { console.error('Scene failed', e); }
   }, [sceneOn, mod]);
 
-  const Overlay = mod?.theme === theme ? mod.m.Overlay : undefined;
+  const Overlay = mod?.id === designId ? mod.m.Overlay : undefined;
   return (
     <>
-      {sceneOn && <canvas key={theme} ref={canvasRef} className="design-canvas" aria-hidden />}
+      {sceneOn && <canvas key={designId} ref={canvasRef} className="design-canvas" aria-hidden />}
       {Overlay && <div className="design-overlay" aria-hidden><Overlay route={loc.pathname} /></div>}
     </>
   );

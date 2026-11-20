@@ -46,14 +46,14 @@ export function DialogHost() {
       {req && (
         <div role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) close(null); }}
           style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <form role="dialog" aria-modal="true" aria-labelledby="drift-dialog-title"
+          <form role="dialog" autoComplete="off" aria-modal="true" aria-labelledby="drift-dialog-title"
             onSubmit={(e) => { e.preventDefault(); if (value.trim()) close(value.trim()); }}
             onKeyDown={(e) => { if (e.key === 'Escape') close(null); }}
             style={{ width: 'min(420px, 100%)', background: 'var(--bg-raised)', border: '1px solid var(--border)', borderRadius: 20, padding: 24, display: 'flex', flexDirection: 'column', gap: 16, boxShadow: '0 24px 64px rgba(0,0,0,0.45)' }}>
             <h2 id="drift-dialog-title" style={{ fontSize: 18 }}>{req.title}</h2>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }} className="muted">
               {req.label ?? 'Name'}
-              <input ref={inputRef} className="input" value={value} onChange={(e) => setValue(e.target.value)} placeholder={req.placeholder} maxLength={100} style={{ color: 'var(--text)' }} />
+              <input ref={inputRef} className="input" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder={req.placeholder} maxLength={100} style={{ color: 'var(--text)' }} />
             </label>
             <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="pill" onClick={() => close(null)}>Cancel</button>

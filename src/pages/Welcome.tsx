@@ -3,6 +3,8 @@ import { Logo } from '../components/Logo';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
+import { DesignStep, TourOffer } from '../components/DesignStep';
+import { ONBOARD_DESIGN_KEY, TOUR_SEEN_KEY, hasSeen, markSeen, requestTour } from '../components/Tour';
 
 type Step = 1 | 2 | 3;
 
@@ -30,9 +32,19 @@ export default function WelcomePage() {
   const [picked, setPicked] = useState<Record<OptKey, boolean>>({ spotify: false, history: false, local: false });
   const [mood, setMood] = useState<string | null>(null);
 
-  const finish = (to = '/') => {
+  // After the welcome choice: optional design picker, then an optional tour offer (each shown once,
+  // see drift.onboardDesignSeen / drift.tourSeen), then on to Home (or Import & Connect).
+  const [onboard, setOnboard] = useState<{ phase: 'design' | 'tour'; to: string } | null>(null);
+
+  const complete = (to: string) => {
     setSettings({ hasOnboarded: true, startMood: mood && mood !== 'Surprise me' ? mood : null });
     navigate(to, { replace: true });
+  };
+
+  const finish = (to = '/') => {
+    if (!hasSeen(ONBOARD_DESIGN_KEY)) setOnboard({ phase: 'design', to });
+    else if (!hasSeen(TOUR_SEEN_KEY)) setOnboard({ phase: 'tour', to });
+    else complete(to);
   };
 
   const chosenCount = Object.values(picked).filter(Boolean).length;
@@ -44,6 +56,20 @@ export default function WelcomePage() {
       ))}
     </div>
   );
+
+  if (onboard?.phase === 'design') {
+    return <DesignStep onDone={() => {
+      markSeen(ONBOARD_DESIGN_KEY);
+      if (hasSeen(TOUR_SEEN_KEY)) complete(onboard.to);
+      else setOnboard({ phase: 'tour', to: onboard.to });
+    }} />;
+  }
+  if (onboard?.phase === 'tour') {
+    return <TourOffer
+      // The tour runs over Home; if the user is heading to Import & Connect it starts on their next visit to Home.
+      onYes={() => { requestTour(); complete(onboard.to); }}
+      onNo={() => { markSeen(TOUR_SEEN_KEY); complete(onboard.to); }} />;
+  }
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: '32px 56px' }}>

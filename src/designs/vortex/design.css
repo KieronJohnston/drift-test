@@ -275,8 +275,8 @@ html[data-design="vortex"] .drift-panel > div[aria-hidden] {
   width: calc(100% - 12px) !important;
 }
 html[data-design="vortex"] .drift-panel .head { font-size: 24px !important; text-transform: uppercase; line-height: 1.05; }
-html[data-design="vortex"] .drift-panel > div[style*="border-bottom"] {
-  background: var(--vx-brackets), rgba(6, 18, 28, 0.4); padding: 12px !important; border-bottom: none !important;
+html[data-design="vortex"] .drift-panel > .lyr-block {
+  background: var(--vx-brackets), rgba(4, 12, 20, 0.62); padding: 12px !important; border-radius: 2px; margin: 0;
 }
 html[data-design="vortex"] .queue-row { border-radius: 0 !important; border-bottom-color: var(--hairline) !important; border-left: 2px solid transparent !important; transition: background 0.15s ease, border-color 0.15s ease; }
 html[data-design="vortex"] .queue-row:hover,

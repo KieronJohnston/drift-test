@@ -1,0 +1,159 @@
+/* First-run onboarding: the design picker step (DesignStep) and the guided tour (Tour).
+   Base rules work in every design; Gale-specific slab/cut-corner rules are scoped to html[data-design="gale"]. */
+
+/* ---------- Design step ---------- */
+.onb-page {
+  min-height: 100vh; display: flex; flex-direction: column; padding: 32px 56px 40px; box-sizing: border-box;
+  /* Translucent so the live 3D background behind the step shows through. */
+  background: linear-gradient(180deg, rgba(4, 10, 16, 0.10) 0%, rgba(4, 10, 16, 0.38) 55%, rgba(4, 10, 16, 0.62) 100%);
+}
+html[data-theme="light"] .onb-page { background: transparent; }
+.onb-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; }
+.onb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; width: 100%; max-width: 1120px; text-align: left; }
+.onb-card {
+  display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 14px; border-radius: 16px; cursor: pointer;
+  border: 1px solid var(--border); background: rgba(5, 14, 23, 0.55); color: var(--text);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transition: border-color 140ms ease, transform 140ms ease, background 140ms ease, box-shadow 140ms ease; font: inherit;
+}
+html[data-theme="light"] .onb-card { background: rgba(255, 255, 255, 0.8); }
+.onb-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+.onb-card[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 10px 30px rgba(0, 0, 0, 0.35); background: rgba(8, 22, 34, 0.7); }
+.onb-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.onb-card-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 15px; padding: 0 4px; }
+.onb-card-tag { font-size: 12px; line-height: 1.5; color: var(--text-muted); padding: 0 4px; }
+.onb-check { width: 20px; height: 20px; border-radius: 999px; flex: none; display: grid; place-items: center; font-size: 12px;
+  border: 1px solid var(--border-strong); color: transparent; }
+.onb-card[aria-checked="true"] .onb-check { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+
+/* Offer card (step 2) */
+.onb-offer { max-width: 520px; padding: 32px 36px; border-radius: 20px; border: 1px solid var(--border); background: rgba(5, 14, 23, 0.6);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); display: flex; flex-direction: column; gap: 18px; align-items: center; }
+html[data-theme="light"] .onb-offer { background: rgba(255, 255, 255, 0.85); }
+
+/* ---------- Thumbnails: gradient + a few CSS wind lines per design (no extra WebGL) ---------- */
+.onb-thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; background: #0b1520; isolation: isolate; }
+.onb-thumb i { position: absolute; display: block; pointer-events: none; }
+
+/* Classic: flat UI, soft accent bars that breathe */
+.onb-thumb--classic { background: linear-gradient(135deg, #171920 0%, #0e0f13 100%); }
+.onb-thumb--classic i { left: 14%; height: 6px; border-radius: 999px; background: #8cb8ff; opacity: 0.5; animation: onb-breathe 3.2s ease-in-out infinite; }
+.onb-thumb--classic i:nth-child(1) { top: 26%; width: 46%; background: #8cb8ff; opacity: 0.9; }
+.onb-thumb--classic i:nth-child(2) { top: 42%; width: 64%; background: #3a3f4c; animation-delay: .4s; }
+.onb-thumb--classic i:nth-child(3) { top: 56%; width: 52%; background: #3a3f4c; animation-delay: .8s; }
+.onb-thumb--classic i:nth-child(4) { top: 70%; width: 30%; background: #2a2e38; animation-delay: 1.2s; }
+.onb-thumb--classic i:nth-child(5) { right: 10%; left: auto; top: 26%; width: 18%; height: 50%; border-radius: 8px; background: linear-gradient(160deg, #8cb8ff, #5b7fc4); opacity: .55; }
+
+/* Gale: straight rushing streaks */
+.onb-thumb--gale { background: linear-gradient(160deg, #123049 0%, #07121c 72%); }
+.onb-thumb--gale i { height: 2px; left: -60%; border-radius: 2px; background: linear-gradient(90deg, transparent, #bfe9ff 40%, #7fd6e0 80%, transparent);
+  transform: rotate(-9deg); animation: onb-streak 1.6s linear infinite; }
+.onb-thumb--gale i:nth-child(1) { top: 20%; width: 60%; animation-duration: 1.4s; }
+.onb-thumb--gale i:nth-child(2) { top: 38%; width: 45%; animation-duration: 1.9s; animation-delay: -.6s; height: 3px; }
+.onb-thumb--gale i:nth-child(3) { top: 55%; width: 70%; animation-duration: 1.2s; animation-delay: -.3s; }
+.onb-thumb--gale i:nth-child(4) { top: 70%; width: 40%; animation-duration: 2.1s; animation-delay: -1.1s; opacity: .7; }
+.onb-thumb--gale i:nth-child(5) { top: 84%; width: 55%; animation-duration: 1.7s; animation-delay: -.9s; opacity: .5; }
+
+/* Gale · Flow: curling arcs */
+.onb-thumb--gale-flow { background: linear-gradient(165deg, #133650 0%, #07121c 75%); }
+.onb-thumb--gale-flow i { border-radius: 50%; border: 2px solid transparent; border-top-color: #bfe9ff; border-right-color: rgba(127, 214, 224, .6);
+  animation: onb-curl 3.4s ease-in-out infinite; }
+.onb-thumb--gale-flow i:nth-child(1) { width: 34%; aspect-ratio: 1; left: 6%; top: 18%; }
+.onb-thumb--gale-flow i:nth-child(2) { width: 22%; aspect-ratio: 1; left: 40%; top: 40%; animation-delay: -1s; animation-duration: 2.8s; }
+.onb-thumb--gale-flow i:nth-child(3) { width: 28%; aspect-ratio: 1; left: 64%; top: 10%; animation-delay: -2s; }
+.onb-thumb--gale-flow i:nth-child(4) { width: 16%; aspect-ratio: 1; left: 22%; top: 62%; animation-delay: -.5s; animation-duration: 2.4s; border-top-color: #7fd6e0; }
+.onb-thumb--gale-flow i:nth-child(5) { width: 20%; aspect-ratio: 1; left: 72%; top: 58%; animation-delay: -1.6s; animation-duration: 3s; }
+
+/* Cirrus: drifting soft clouds */
+.onb-thumb--cirrus { background: linear-gradient(180deg, #24506e 0%, #12304a 55%, #0a1c2b 100%); }
+.onb-thumb--cirrus i { border-radius: 50%; background: radial-gradient(closest-side, rgba(225, 245, 255, .55), rgba(205, 238, 255, 0)); animation: onb-drift 9s linear infinite; }
+.onb-thumb--cirrus i:nth-child(1) { width: 60%; height: 40%; top: 12%; left: -10%; }
+.onb-thumb--cirrus i:nth-child(2) { width: 45%; height: 30%; top: 40%; left: 30%; animation-duration: 12s; animation-delay: -4s; }
+.onb-thumb--cirrus i:nth-child(3) { width: 70%; height: 36%; top: 62%; left: 10%; animation-duration: 14s; animation-delay: -8s; opacity: .8; }
+.onb-thumb--cirrus i:nth-child(4) { width: 30%; height: 20%; top: 26%; left: 64%; animation-duration: 10s; animation-delay: -2s; }
+.onb-thumb--cirrus i:nth-child(5) { width: 40%; height: 3px; top: 52%; left: 0; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(143, 219, 227, .7), transparent); animation: onb-streak 4s linear infinite; }
+
+/* Vortex: particles orbiting a centre */
+.onb-thumb--vortex { background: radial-gradient(circle at 50% 55%, #163a50 0%, #060f18 70%); }
+.onb-thumb--vortex i { left: 50%; top: 55%; width: 0; height: 0; animation: onb-orbit 3s linear infinite; }
+.onb-thumb--vortex i::before { content: ""; position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #c4ecff; box-shadow: 0 0 8px #6fd3dc; transform: translateX(var(--r, 30px)); }
+.onb-thumb--vortex i:nth-child(1) { --r: 18px; animation-duration: 1.8s; }
+.onb-thumb--vortex i:nth-child(2) { --r: 30px; animation-duration: 2.6s; animation-delay: -1s; }
+.onb-thumb--vortex i:nth-child(3) { --r: 42px; animation-duration: 3.4s; animation-delay: -2s; }
+.onb-thumb--vortex i:nth-child(3)::before { background: #ffc58c; box-shadow: 0 0 8px #ffc58c; }
+.onb-thumb--vortex i:nth-child(4) { --r: 54px; animation-duration: 4.4s; animation-delay: -.6s; }
+.onb-thumb--vortex i:nth-child(5) { --r: 24px; animation-duration: 2.2s; animation-delay: -1.4s; animation-direction: normal; }
+.onb-thumb--vortex i:nth-child(5)::before { width: 3px; height: 3px; }
+
+/* Unknown future designs */
+.onb-thumb--generic { background: linear-gradient(150deg, #173246, #07121c); }
+.onb-thumb--generic i { height: 2px; left: -60%; width: 50%; background: linear-gradient(90deg, transparent, #7fd6e0, transparent); animation: onb-streak 2s linear infinite; }
+.onb-thumb--generic i:nth-child(2n) { animation-delay: -1s; }
+.onb-thumb--generic i:nth-child(1) { top: 25%; } .onb-thumb--generic i:nth-child(2) { top: 45%; } .onb-thumb--generic i:nth-child(3) { top: 65%; }
+.onb-thumb--generic i:nth-child(4) { top: 80%; } .onb-thumb--generic i:nth-child(5) { top: 15%; }
+
+@keyframes onb-streak { from { translate: 0 0; } to { translate: 330% 0; } }
+@keyframes onb-curl { 0% { transform: rotate(0deg) translateX(0); opacity: .4; } 50% { transform: rotate(200deg) translateX(6px); opacity: 1; } 100% { transform: rotate(360deg) translateX(0); opacity: .4; } }
+@keyframes onb-drift { from { translate: -30% 0; } to { translate: 140% 0; } }
+@keyframes onb-orbit { from { transform: rotate(0deg) scaleY(.55); } to { transform: rotate(360deg) scaleY(.55); } }
+@keyframes onb-breathe { 0%, 100% { opacity: .45; } 50% { opacity: .85; } }
+
+/* ---------- Guided tour ---------- */
+.tour-root { position: fixed; inset: 0; z-index: 80; }
+.tour-blocker { position: fixed; inset: 0; background: transparent; }
+.tour-blocker.dim { background: rgba(2, 8, 14, 0.62); }
+.tour-spot {
+  position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(127, 214, 224, 0.85), 0 0 0 9999px rgba(2, 8, 14, 0.62);
+  transition: top 220ms ease, left 220ms ease, width 220ms ease, height 220ms ease;
+}
+.tour-card {
+  /* Own palette so the card reads the same over every design (and Classic's light theme). */
+  --text: #f4fbff; --text-muted: #b8d3df; --text-faint: #8fb0c2;
+  --border: rgba(191, 233, 255, 0.28); --border-strong: rgba(191, 233, 255, 0.5);
+  --accent: #7fd6e0; --accent-text: #05202a; --accent-soft: rgba(127, 214, 224, 0.16);
+  position: fixed; width: 340px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 18px 20px 16px;
+  border-radius: 16px; border: 1px solid rgba(127, 214, 224, 0.35); background: rgba(6, 14, 22, 0.93); color: var(--text);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 10px;
+  transition: top 220ms ease, left 220ms ease; animation: tour-in 220ms ease both;
+}
+.tour-card h2 { margin: 0; font-size: 18px; font-family: var(--font-head); color: var(--text); }
+.tour-card p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-muted); }
+.tour-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tour-count { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.tour-skip { border: none; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer; padding: 6px 4px; text-decoration: underline; text-underline-offset: 3px; }
+.tour-skip:hover { color: var(--text); }
+.tour-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.tour-dots { display: flex; gap: 5px; margin-right: auto; align-items: center; }
+.tour-dots span { width: 6px; height: 6px; border-radius: 999px; background: rgba(191, 233, 255, 0.28); transition: width 160ms ease; }
+.tour-dots span.on { width: 16px; background: var(--accent); }
+.tour-card :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes tour-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Gale: slabs, cut corners, slanted accents ---------- */
+html[data-design="gale"] .onb-card, html[data-design="gale"] .onb-offer {
+  border-radius: 0; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+html[data-design="gale"] .onb-thumb { border-radius: 0; }
+html[data-design="gale"] .onb-card[aria-checked="true"] { background: rgba(127, 214, 224, 0.16); box-shadow: inset 4px 0 0 var(--gale-teal); border-color: var(--gale-sky); }
+html[data-design="gale"] .onb-card-name { font-family: var(--gale-cond); font-style: italic; text-transform: uppercase; letter-spacing: .06em; font-size: 17px; }
+html[data-design="gale"] .onb-check { border-radius: 0; transform: skewX(-12deg); }
+html[data-design="gale"] .tour-card {
+  border-radius: 0; border-left: 4px solid var(--gale-teal);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+  background: rgba(4, 11, 19, 0.95);
+}
+html[data-design="gale"] .tour-card h2 { font-family: var(--gale-display); text-transform: uppercase; letter-spacing: .03em; font-size: 24px; font-weight: 400; }
+html[data-design="gale"] .tour-count { font-family: var(--gale-cond); font-style: italic; font-size: 13px; }
+html[data-design="gale"] .tour-spot { border-radius: 0; box-shadow: 0 0 0 2px var(--gale-sky), 6px 5px 0 2px var(--gale-teal), 0 0 0 9999px rgba(2, 8, 14, 0.62); }
+html[data-design="gale"] .tour-dots span { border-radius: 0; transform: skewX(-12deg); }
+html[data-design="cirrus"] .tour-card, html[data-design="cirrus"] .tour-spot { border-radius: 20px; }
+html[data-design="cirrus"] .tour-card { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); background: rgba(9, 26, 40, 0.86); }
+html[data-design="vortex"] .tour-card, html[data-design="vortex"] .tour-spot { border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-thumb i, .onb-thumb i::before { animation: none !important; }
+  .onb-thumb--gale i, .onb-thumb--generic i { left: 10%; }
+  .tour-spot, .tour-card { transition: none; animation: none; }
+}
+@media (max-width: 720px) { .onb-page { padding: 24px 20px 32px; } }

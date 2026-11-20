@@ -299,7 +299,7 @@ function SeedPicker({ tracks, onPick }: { tracks: Record<string, Track>; onPick:
       <label htmlFor="seed-search" className="sr-only">Start from a song</label>
       <input id="seed-search" type="search" className="input" placeholder="Search any song…" value={q}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
-        onBlur={() => window.setTimeout(() => setOpen(false), 150)} autoComplete="off"
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)} autoComplete="off" autoCorrect="off" spellCheck={false}
         role="combobox" aria-expanded={open && list.length > 0} aria-controls="seed-results" />
       {open && list.length > 0 && (
         <div id="seed-results" role="listbox" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, zIndex: 40, background: 'var(--bg-raised)', border: '1px solid var(--border)', borderRadius: 12, padding: 6, boxShadow: '0 12px 32px rgba(0,0,0,0.35)' }}>

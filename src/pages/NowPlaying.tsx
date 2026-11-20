@@ -17,50 +17,80 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'why', label: 'Why this song' },
 ];
 
+/** Height of the synced-lyrics scroll area; the active line is kept at ~40% of it. */
+const LYR_H = 'min(50vh, 380px)';
+const LYR_CSS = `
+.np-lyr-list{position:relative}
+.np-lyr-line{border:none;background:transparent;padding:0;text-align:left;cursor:pointer;font-family:var(--font-head);font-size:23px;font-weight:700;line-height:1.35;color:var(--text-muted);transform-origin:left center;transition:color 200ms ease,opacity 200ms ease,transform 260ms cubic-bezier(.2,.8,.2,1)}
+.np-lyr-line.past{color:var(--text-faint)}
+.np-lyr-line[aria-current="true"]{color:var(--text);transform:scale(1.04)}
+.np-lyr-line:hover{color:var(--text)}
+.np-lyr-intro{display:inline-flex;align-items:center;gap:10px;color:var(--accent)!important}
+.np-lyr-intro:not([aria-current]){opacity:.55}
+.np-lyr-dots span{display:inline-block;animation:np-lyr-dot 1.2s ease-in-out infinite}
+.np-lyr-dots span:nth-child(2){animation-delay:.2s}.np-lyr-dots span:nth-child(3){animation-delay:.4s}
+@keyframes np-lyr-dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion: reduce){.np-lyr-line{transition:none}.np-lyr-dots span{animation:none}}
+`;
+
 function LyricsTab() {
   const t = useCurrentTrack();
   const { status, lyrics, retry } = useLyrics(t);
   const listRef = useRef<HTMLDivElement>(null);
+  const firstScroll = useRef(true);
   const lines = lyrics?.synced ?? null;
   // Re-render only when the sung line changes, not on every position tick.
   const idx = useDrift((s) => (lines ? currentLineIndex(lines, s.positionMs) : -1));
+  const hasIntro = !!lines && lines.length > 0 && lines[0].timeMs > 150;
 
-  // Keep the current line in view (centred) as the song plays.
+  // Keep the current line at ~40% of the scroll area. Runs only when the line (or the lyrics) change.
   useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-line="${idx}"]`);
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [idx]);
+    const list = listRef.current;
+    if (!list) return;
+    const el = list.querySelector<HTMLElement>(`[data-line="${idx}"]`);
+    const top = el ? el.offsetTop + el.offsetHeight / 2 - list.clientHeight * 0.4 : 0;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    list.scrollTo({ top: Math.max(0, top), behavior: firstScroll.current || reduce ? 'auto' : 'smooth' });
+    firstScroll.current = false;
+  }, [idx, lines]);
 
   if (!t) return null;
-  if (status === 'loading' || status === 'idle') return <div className="muted" style={{ fontSize: 14 }}>Looking for lyrics…</div>;
+  if (status === 'loading' || status === 'idle') return <div className="muted" style={{ fontSize: 16 }}>Looking for lyrics…</div>;
   if (status === 'error') return (
-    <div className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
+    <div className="muted" style={{ fontSize: 16, lineHeight: 1.6 }}>
       Couldn't reach the lyrics service. <button type="button" className="pill sm" onClick={retry} style={{ marginLeft: 8 }}>Try again</button>
     </div>
   );
-  if (status === 'none' || !lyrics) return <div className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>No lyrics found for this song yet.</div>;
-  if (lyrics.instrumental && !lines && !lyrics.plain) return <div className="muted" style={{ fontSize: 14 }}>This one's instrumental.</div>;
+  if (status === 'none' || !lyrics) return <div className="muted" style={{ fontSize: 16, lineHeight: 1.6 }}>No lyrics found for this song yet.</div>;
+  if (lyrics.instrumental && !lines && !lyrics.plain) return <div className="muted" style={{ fontSize: 16 }}>This one's instrumental.</div>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0 }}>
+      <style>{LYR_CSS}</style>
       {lines ? (
-        <div ref={listRef} role="list" aria-label="Lyrics" style={{ maxHeight: '52vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14, paddingRight: 8, maskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)' }}>
-          <div style={{ minHeight: '18vh' }} aria-hidden />
+        <div ref={listRef} role="list" aria-label="Lyrics" className="np-lyr-list"
+          style={{ height: LYR_H, overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 14, paddingRight: 8, maskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent)' }}>
+          {/* Spacers let the first and last lines sit at ~40% height instead of being cut off by the fade. */}
+          <div style={{ flex: 'none', height: `calc(${LYR_H} * 0.4)` }} aria-hidden />
+          {hasIntro && (
+            <button type="button" role="listitem" data-line={-1} onClick={() => seekTo(0)} aria-current={idx < 0 ? 'true' : undefined}
+              className="np-lyr-line np-lyr-intro" title="Jump to the start">
+              <span aria-hidden>♪</span> Intro <span className="np-lyr-dots" aria-hidden><span>·</span> <span>·</span> <span>·</span></span>
+            </button>
+          )}
           {lines.map((l, i) => {
             const active = i === idx;
             return (
               <button key={i} type="button" role="listitem" data-line={i} onClick={() => seekTo(l.timeMs)} aria-current={active ? 'true' : undefined}
-                title={`Jump to ${formatMs(l.timeMs)}`}
-                style={{ border: 'none', background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'var(--font-head)', lineHeight: 1.35,
-                  fontSize: active ? 26 : 20, fontWeight: active ? 700 : 500, color: active ? 'var(--text)' : i < idx ? 'var(--text-faint)' : 'var(--text-muted)', transition: 'font-size 150ms ease, color 150ms ease' }}>
+                title={`Jump to ${formatMs(l.timeMs)}`} className={`np-lyr-line${i < idx ? ' past' : ''}`} style={{ flex: 'none' }}>
                 {l.text || '♪'}
               </button>
             );
           })}
-          <div style={{ minHeight: '18vh' }} aria-hidden />
+          <div style={{ flex: 'none', height: `calc(${LYR_H} * 0.55)` }} aria-hidden />
         </div>
       ) : (
-        <div style={{ maxHeight: '52vh', overflowY: 'auto', whiteSpace: 'pre-line', fontSize: 17, lineHeight: 1.8, color: 'var(--text-muted)' }}>{lyrics.plain}</div>
+        <div style={{ maxHeight: LYR_H, overflowY: 'auto', whiteSpace: 'pre-line', fontSize: 20, lineHeight: 1.7, color: 'var(--text)' }}>{lyrics.plain}</div>
       )}
       <div className="faint" style={{ fontSize: 11 }}>{lyrics.attribution}{lines ? ' · synced · click a line to jump to it' : ' · not synced for this song'}</div>
     </div>

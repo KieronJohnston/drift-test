@@ -35,6 +35,8 @@ export interface SceneSignals {
   routeChangedAt: number;
   /** The route before the last change. */
   prevRoute: string;
+  /** True when the last route change was a rapid (spam-click) navigation: skip the gust, morph quickly. */
+  routeRapid: boolean;
 }
 
 export type WindQuality = 'off' | 'low' | 'medium' | 'high';

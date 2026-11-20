@@ -20,6 +20,7 @@ import { useLocation, useOutlet, UNSAFE_LocationContext as LocationContext } fro
 import { useActiveDesign } from './DesignHost';
 import { effectFor } from './wind/effects';
 import { seeded } from './wind/helpers';
+import { classifyNav, RAPID_MS } from './rapidNav';
 import type { WindCtx } from './wind/types';
 import './page-transition.css';
 
@@ -69,7 +70,10 @@ export function PageTransition() {
     // Adjust state during render (before commit) so the old page's instance is carried over
     // into the exiting layer instead of being unmounted for a frame.
     const snap = committed.current;
-    const pick = locCtx.navigationType === 'REPLACE' ? null : pickMode(design.theme, design.transitionMs);
+    const rapid = classifyNav(loc.key, design.transitionMs);
+    const base = locCtx.navigationType === 'REPLACE' ? null : pickMode(design.theme, design.transitionMs);
+    // Spam-clicking: skip the wind effects and just switch with a very short fade.
+    const pick = base && rapid ? { mode: 'cross' as Mode, ms: RAPID_MS } : base;
     setShownPath(path);
     const willExit = !!pick && snap.key === shownPath && snap.key !== path;
     // The leaving copy keeps its current key; any later visit to that path mounts a fresh instance.

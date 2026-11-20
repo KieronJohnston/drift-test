@@ -1,6 +1,6 @@
 // Search: the whole catalogue (Spotify, plus YouTube when a key is set), not the user's library.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDrift } from '../store/useDrift';
 import { Icon } from '../components/Icon';
 import { Cover, EmptyState, artistArt } from '../components/ui';
@@ -43,7 +43,13 @@ export default function SearchPage() {
     const id = window.setTimeout(() => setRecent(pushRecentSearch(q)), 1200);
     return () => window.clearTimeout(id);
   }, [q]);
-  useEffect(() => { inputRef.current?.focus(); }, []);
+  // /search#moods (Home's "More moods ›") scrolls to the mood tiles instead of focusing the box.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== '#moods') { inputRef.current?.focus(); return; }
+    const id = window.setTimeout(() => document.getElementById('moods')?.scrollIntoView({ block: 'start' }), 60);
+    return () => window.clearTimeout(id);
+  }, [hash]);
 
 
   const playMood = (m: Mood) => {
@@ -109,6 +115,7 @@ export default function SearchPage() {
         <span style={{ position: 'absolute', left: 20, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', display: 'flex' }}><Icon name="search" /></span>
         <input
           id="search-box" ref={inputRef} type="search" className="input" value={input}
+          autoComplete="off" autoCorrect="off" spellCheck={false}
           onChange={(e) => { setInput(e.target.value); setDropOpen(true); }}
           onFocus={() => setDropOpen(true)}
           onKeyDown={onSearchKey}
@@ -192,7 +199,7 @@ export default function SearchPage() {
             ) : <div className="muted" style={{ fontSize: 13 }}>Your top genres appear once songs have been analysed (Import &amp; Connect › Song analysis) and you've listened a bit.</div>}
           </section>
 
-          <section className="section" aria-label="Browse by mood">
+          <section className="section" id="moods" aria-label="Browse by mood" style={{ scrollMarginTop: 24 }}>
             <div className="section-head">
               <h2>Browse by mood</h2>
               <span className="muted" style={{ fontSize: 12 }}>Each one starts a Smart Flow</span>
