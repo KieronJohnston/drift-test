@@ -1,0 +1,11 @@
+# Netlify build settings for Drift.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # These four keys are public by design: they are meant to run in the browser
+  # (Spotify Client ID, Last.fm API key, Supabase URL and publishable key), so
+  # Netlify's secrets scan shouldn't block the build when it finds them in dist/.
+  # Never put a real secret (Spotify Client Secret, Supabase service_role key) in a VITE_ variable.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_SPOTIFY_CLIENT_ID,VITE_LASTFM_API_KEY,VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY"
