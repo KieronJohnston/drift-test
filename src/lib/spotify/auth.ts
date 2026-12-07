@@ -1,7 +1,7 @@
 // Spotify login: Authorization Code flow with PKCE (no client secret in the browser).
 // Client ID comes from .env.local → VITE_SPOTIFY_CLIENT_ID.
-// Redirect URI is `${origin}/callback`; register http://127.0.0.1:5173/callback in the Spotify dashboard
-// and open the app at http://127.0.0.1:5173 (Spotify does not accept "localhost").
+// Redirect URI is `${origin}/callback`; register both http://127.0.0.1:5173/callback (local; open the app at
+// http://127.0.0.1:5173, Spotify does not accept "localhost") and https://drift-wind.netlify.app/callback (live) in the Spotify dashboard.
 import { useEffect, useState } from 'react';
 
 const CLIENT_ID = (import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined)?.trim() ?? '';

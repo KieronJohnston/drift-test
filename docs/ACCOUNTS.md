@@ -25,14 +25,14 @@ Accounts let Drift save your playlists, listening history, library and settings 
 
 ## 4. Auth settings
 1. Go to **Authentication** → **URL Configuration**.
-2. Set **Site URL** to `http://127.0.0.1:5173`.
-3. Under **Redirect URLs**, add `http://127.0.0.1:5173/account` (and later your online address, e.g. `https://your-drift-site.com/account`).
+2. Set **Site URL** to `https://drift-wind.netlify.app` (the live site).
+3. Under **Redirect URLs**, add `https://drift-wind.netlify.app/account` and, for running Drift on your computer, `http://127.0.0.1:5173/account`.
 
 **Optional, for testing:** in **Authentication** → **Providers** → **Email**, turn off **Confirm email** so new accounts can sign in straight away without clicking a link. Turn it back on before inviting other people.
 
 ## 5. Try it
 1. Restart the dev server (`Ctrl+C`, then `npm run dev`).
-2. Open http://127.0.0.1:5173/account, choose **Create account**, and sign up.
+2. Open https://drift-wind.netlify.app/account (or http://127.0.0.1:5173/account locally), choose **Create account**, and sign up.
 3. If this device already has music data, Drift asks whether to save it to your account or replace it with the account's data.
 
 ## What's saved, and what isn't
